@@ -6,6 +6,7 @@ import type { PlayerCardProfile } from "@/lib/api/types";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 
+import { PeerMetrics } from "./peer-metrics";
 import { PlayerAttributes, PlayerSportCardView } from "./player-card";
 import { PlayerTags } from "./player-tags";
 import { SportTabs, type SportTab } from "./sport-tabs";
@@ -100,8 +101,13 @@ export async function PlayerProfileView({
         <SportTabs tabs={tabs} />
       )}
 
-      {/* Between the sport cards and the attribute bars: the numbers say how good,
-          the stickers say what they are like (tasks.md). */}
+      {/* Between the sport cards and the attributes: what other players said. The
+          sport card says how good somebody is at football; this says whether they turn
+          up when they said they would, and it is the one part of a profile its owner
+          cannot touch (DECISIONS D111). */}
+      <PeerMetrics playerId={player.id} />
+
+      {/* And the stickers: the numbers say how good, these say what they are like. */}
       <PlayerTags playerId={player.id} />
 
       <Card className="w-full max-w-xl">

@@ -14,10 +14,17 @@ from apps.matches.services import can_view_match
 from apps.players.models import PlayerProfile
 
 from .models import Scorecard, ScorecardStatus
-from .selectors import player_results, public_scorecard_queryset, scorecard_queryset
+from .selectors import (
+    match_review,
+    pending_review_prompts,
+    player_results,
+    public_scorecard_queryset,
+    scorecard_queryset,
+)
 from .serializers import (
     AssignScorerSerializer,
     DisputeSerializer,
+    MatchReviewSerializer,
     MatchTeamSerializer,
     MotmVoteSerializer,
     PeerRatingsSerializer,
@@ -34,6 +41,7 @@ from .services import (
     auto_balance_teams,
     cast_motm_vote,
     confirm_scorecard,
+    dismiss_review_prompt,
     dispute_scorecard,
     get_or_create_scorecard,
     resolve_dispute,
@@ -328,6 +336,9 @@ class PeerRatingView(MatchScopedView):
             {
                 "player_id": str(_player_from_profile(entry["player_id"]).id),
                 "overall": entry["overall"],
+                "timeliness": entry.get("timeliness"),
+                "attitude": entry.get("attitude"),
+                "liked": entry.get("liked", False),
                 "skill_taps": entry.get("skill_taps") or [],
                 "tags": entry.get("tags") or [],
             }
@@ -339,6 +350,65 @@ class PeerRatingView(MatchScopedView):
         except DjangoValidationError as exc:
             return _drf_error(exc)
         return Response({"saved": len(saved)})
+
+
+class MyMatchReviewsView(APIView):
+    """The surveys this player has been asked for and has not yet answered or closed
+    (DECISIONS D111).
+
+    One request on behalf of the pop-up, carrying the roster with it: a prompt is
+    useless without the names it is asking about, and a client that had to fetch a match
+    per prompt would show an empty sheet while it did.
+    """
+
+    permission_classes = [IsAuthenticated]
+
+    @extend_schema(
+        operation_id="my_match_reviews",
+        summary="Matches waiting for my review",
+        responses={200: MatchReviewSerializer(many=True)},
+    )
+    def get(self, request):
+        rows = pending_review_prompts(user=request.user)
+        return Response(MatchReviewSerializer(rows, many=True).data)
+
+
+class MatchReviewView(MatchScopedView):
+    """One match's review sheet (DECISIONS D111).
+
+    Where the notification lands, and what the pop-up and the scorecard both render. It
+    answers for a match with no scorecard at all, which is the point: whether somebody
+    turned up on time is a fact about the evening, not about whether anybody got round
+    to entering a score.
+    """
+
+    @extend_schema(
+        operation_id="match_review",
+        summary="The review sheet for a match",
+        responses={200: MatchReviewSerializer},
+    )
+    def get(self, request, match_id):
+        match = self.get_match(request, match_id)
+        return Response(MatchReviewSerializer(match_review(match=match, user=request.user)).data)
+
+
+class MatchReviewDismissView(MatchScopedView):
+    """Not this time. The pop-up does not come back for this match (DECISIONS D111)."""
+
+    @extend_schema(
+        operation_id="match_review_dismiss",
+        summary="Close the review prompt for a match",
+        request=None,
+        responses={
+            200: inline_serializer(
+                name="MatchReviewDismissed", fields={"dismissed": serializers.BooleanField()}
+            )
+        },
+    )
+    def post(self, request, match_id):
+        match = self.get_match(request, match_id)
+        prompt = dismiss_review_prompt(match=match, player=request.user)
+        return Response({"dismissed": prompt is not None})
 
 
 class PublicScorecardView(APIView):

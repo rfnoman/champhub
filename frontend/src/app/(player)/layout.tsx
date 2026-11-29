@@ -4,6 +4,7 @@ import { auth } from "@clerk/nextjs/server";
 import { getServerApiClient } from "@/lib/api/server";
 import { LiveNotifications } from "@/components/fitness/live-notifications";
 import { PageContainer } from "@/components/layout/page-container";
+import { ReviewPrompt } from "@/components/scoring/review-prompt";
 
 /**
  * Player area gate.
@@ -33,6 +34,10 @@ export default async function PlayerLayout({ children }: { children: React.React
       {/* One stream for the whole signed-in area, so a notification arriving reaches
           whatever page the player happens to be on (DECISIONS D54). */}
       <LiveNotifications />
+      {/* The post-match survey finds the player wherever they are a couple of hours
+          after the whistle, which is the whole point of it being here rather than on
+          the match page (DECISIONS D111). It renders nothing when nothing is pending. */}
+      <ReviewPrompt />
       <PageContainer>{children}</PageContainer>
     </>
   );

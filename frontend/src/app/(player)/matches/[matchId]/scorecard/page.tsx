@@ -25,9 +25,14 @@ export default async function ScorecardPage({ params }: { params: Promise<{ matc
   const { matchId } = await params;
   const api = await getServerApiClient();
 
-  const [match, scorecard, teams, profile, tagCatalogue, config] = await Promise.all([
+  const [match, scorecard, review, teams, profile, tagCatalogue, config] = await Promise.all([
     api.GET("/api/v1/matches/{id}", { params: { path: { id: matchId } } }),
     api.GET("/api/v1/matches/{match_id}/scorecard", {
+      params: { path: { match_id: matchId } },
+    }),
+    // The review sheet (DECISIONS D111). Independent of the scorecard: its window is
+    // measured from the final whistle, not from the card being submitted.
+    api.GET("/api/v1/matches/{match_id}/review", {
       params: { path: { match_id: matchId } },
     }),
     // This GET creates the two team rows if they do not exist yet, which is what makes
@@ -50,7 +55,11 @@ export default async function ScorecardPage({ params }: { params: Promise<{ matc
   const teamRows = teams.data ?? card.teams;
   const isDraft = card.status === "draft";
   const isPublic = card.status === "locked";
-  const canRate = card.submitted_at !== null && match.data.is_on_roster;
+  // Voting needs a submitted card; reviewing does not — only a roster place and an open
+  // window, which the API has already decided (DECISIONS D111).
+  const onRoster = match.data.is_on_roster;
+  const reviewSheet = review.data?.is_open ? review.data : null;
+  const canRate = onRoster && (card.submitted_at !== null || reviewSheet !== null);
 
   const when = formatWhen(card.played_at, locale, "full");
 
@@ -107,13 +116,14 @@ export default async function ScorecardPage({ params }: { params: Promise<{ matc
         <PostMatchSheet
           match={match.data}
           scorecard={card}
+          review={reviewSheet}
           myProfileId={profile.data?.id ? String(profile.data.id) : null}
           catalogue={tagCatalogue.data ?? []}
           maxTags={config.peer_tags_max_per_player}
         />
       )}
 
-      {canRate && (
+      {onRoster && card.submitted_at !== null && (
         <ConductReportForm
           matchId={matchId}
           players={match.data.roster.filter(

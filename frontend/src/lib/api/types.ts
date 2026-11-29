@@ -75,6 +75,13 @@ export type TeamPlayer = Schemas["TeamPlayer"];
 export type PlayerStatRow = Schemas["PlayerStatRow"];
 export type ScorecardEvent = Schemas["ScorecardEvent"];
 export type ResultSummary = Schemas["ResultSummary"];
+/** The post-match review sheet, and one player's row on it (DECISIONS D111). */
+export type MatchReview = Schemas["MatchReview"];
+export type ReviewablePlayer = Schemas["ReviewablePlayer"];
+export type MyReview = Schemas["MyReview"];
+/** The peer-given metrics on a profile: three stars, a like and the counts behind them. */
+export type PeerMetrics = Schemas["PeerMetrics"];
+export type PeerMetric = Schemas["PeerMetric"];
 
 export type RatingChange = Schemas["RatingChange"];
 export type TrackRecordEntry = Schemas["TrackRecordEntry"];

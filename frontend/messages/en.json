@@ -717,15 +717,9 @@
   "postMatch": {
     "motmHeading": "Player of the match",
     "motmHint": "One vote each, and not for yourself. Voting closes 24 hours after the card is submitted.",
-    "ratingsHeading": "Rate the other players",
-    "ratingsHint": "Anonymous — nobody sees who rated them.",
-    "starLabel": "Rate {name} {stars} out of 5",
-    "saveRatings": "Save ratings",
-    "saving": "Saving…",
-    "ratingsSaved": "Ratings saved",
-    "voteFailed": "Your vote did not go through. Try again.",
-    "ratingsFailed": "Those ratings did not save. Try again.",
-    "tagsHint": "Give up to three stickers. They go on the player's profile."
+    "ratingsHeading": "Review the other players",
+    "ratingsHint": "Stars for how they played, for turning up on time, and for what they were like.",
+    "voteFailed": "Your vote did not go through. Try again."
   },
   "publicScorecard": {
     "tagline": "Played on ChampHub.",
@@ -1187,5 +1181,46 @@
     "none": "Nothing booked yet.",
     "directions": "Directions",
     "joinHint": "Open a ChampHub account with this number and you can ask for these to be added to it."
+  },
+  "matchReview": {
+    "promptTitle": "How was the {sport}?",
+    "promptBody": "{turf} · {count, plural, one {# other player} other {# other players}}. Want to review them?",
+    "promptYes": "Review the players",
+    "promptNo": "No thanks",
+    "dismiss": "Close",
+    "pageHeading": "Review the players",
+    "heading": "How were they to play with?",
+    "backToMatch": "Back to the match",
+    "anonymous": "Anonymous — nobody sees who said what.",
+    "overall": "How they played",
+    "overallHint": "On the pitch, tonight.",
+    "timeliness": "Timeliness",
+    "timelinessHint": "Did they turn up when they said they would?",
+    "attitude": "Attitude",
+    "attitudeHint": "What were they like to be around?",
+    "like": "Play again",
+    "likeLabel": "Would play with {name} again",
+    "save": "Save reviews",
+    "saving": "Saving…",
+    "savedCount": "{count, plural, one {# review saved} other {# reviews saved}}",
+    "needOneStar": "Give at least one player a rating.",
+    "failed": "Those reviews did not save. Try again.",
+    "closesAt": "Open until {when}.",
+    "closed": "Reviewing this match has closed.",
+    "savedClosed": "Saved. Reviewing this match has closed.",
+    "nobodyToReview": "Nobody else on this roster has an account to review.",
+    "notOpenYet": "Reviewing opens a couple of hours after the match.",
+    "opensAt": "Opens after the match, around {when}."
+  },
+  "peerMetrics": {
+    "heading": "What other players said",
+    "hint": "{reviews, plural, one {# review} other {# reviews}} from {matches, plural, one {# match} other {# matches}}.",
+    "none": "No reviews yet. These come from the other players after a match.",
+    "overall": "How they play",
+    "timeliness": "Timeliness",
+    "attitude": "Attitude",
+    "likes": "Would play again",
+    "fromReviews": "{count, plural, one {# review} other {# reviews}}",
+    "notAnswered": "Nobody has answered this yet."
   }
 }

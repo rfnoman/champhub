@@ -3,8 +3,11 @@ from django.urls import path
 from .views import (
     MatchAutoBalanceView,
     MatchCaptainView,
+    MatchReviewDismissView,
+    MatchReviewView,
     MatchTeamsView,
     MotmVoteView,
+    MyMatchReviewsView,
     PeerRatingView,
     PlayerResultsView,
     PublicScorecardView,
@@ -59,6 +62,13 @@ urlpatterns = [
         "matches/<uuid:match_id>/peer-ratings",
         PeerRatingView.as_view(),
         name="peer-ratings",
+    ),
+    path("me/match-reviews", MyMatchReviewsView.as_view(), name="my-match-reviews"),
+    path("matches/<uuid:match_id>/review", MatchReviewView.as_view(), name="match-review"),
+    path(
+        "matches/<uuid:match_id>/review/dismiss",
+        MatchReviewDismissView.as_view(),
+        name="match-review-dismiss",
     ),
     # Public, unauthenticated: this is the shareable link.
     path(

@@ -7,8 +7,10 @@ from datetime import timedelta
 import pytest
 from django.conf import settings
 from django.core.exceptions import ValidationError
+from psycopg.types.range import TimestamptzRange
 
 from apps.accounts.tests.factories import UserFactory
+from apps.bookings.models import Booking
 from apps.core.utils import now
 from apps.matches.models import MatchStatus
 from apps.notifications.models import Notification, NotificationKind
@@ -19,6 +21,7 @@ from apps.scoring.hooks import (
 )
 from apps.scoring.models import (
     MatchResult,
+    MatchReviewPrompt,
     MatchTeamPlayer,
     MotmVote,
     PeerRating,
@@ -27,6 +30,7 @@ from apps.scoring.models import (
     ScorecardStatus,
     TeamSide,
 )
+from apps.scoring.selectors import match_review, pending_review_prompts
 from apps.scoring.services import (
     assign_scorer,
     auto_balance_teams,
@@ -36,9 +40,11 @@ from apps.scoring.services import (
     close_finished_motm_voting,
     close_motm_voting,
     confirm_scorecard,
+    dismiss_review_prompt,
     dispute_scorecard,
     get_or_create_scorecard,
     lock_scorecard,
+    open_match_reviews,
     player_rating,
     resolve_dispute,
     save_draft,
@@ -815,15 +821,89 @@ class TestPeerRatings:
                 ratings=[{"player_id": str(players[1].id), "overall": 9}],
             )
 
-    def test_rating_before_submission_is_refused(self):
-        match, _, _ = ready_to_score()
+    def test_rating_before_the_window_opens_is_refused(self):
+        """The survey goes out a couple of hours after the whistle (DECISIONS D111)."""
+        match, _, _ = submitted()
         players = roster(match)
+        Booking.objects.filter(pk=match.booking_id).update(
+            time_range=TimestamptzRange(
+                now() - timedelta(minutes=70), now() - timedelta(minutes=10)
+            )
+        )
+        match.refresh_from_db()
+
         with pytest.raises(ValidationError):
             submit_peer_ratings(
                 match=match,
                 rater=players[0],
                 ratings=[{"player_id": str(players[1].id), "overall": 4}],
             )
+
+    def test_rating_after_the_window_closes_is_refused(self):
+        """A survey about last week's match is one nobody can answer honestly."""
+        match, _, _ = submitted()
+        players = roster(match)
+        over = settings.MATCH_REVIEW_WINDOW_HOURS + 1
+        Booking.objects.filter(pk=match.booking_id).update(
+            time_range=TimestamptzRange(
+                now() - timedelta(hours=over + 1), now() - timedelta(hours=over)
+            )
+        )
+        match.refresh_from_db()
+
+        with pytest.raises(ValidationError):
+            submit_peer_ratings(
+                match=match,
+                rater=players[0],
+                ratings=[{"player_id": str(players[1].id), "overall": 4}],
+            )
+
+    def test_rating_needs_no_scorecard_at_all(self):
+        """Whether somebody turned up on time is not a fact about the scoreboard."""
+        match = played_match(players=4)
+        players = roster(match)
+
+        saved = submit_peer_ratings(
+            match=match,
+            rater=players[0],
+            ratings=[{"player_id": str(players[1].id), "overall": 4, "timeliness": 5}],
+        )
+        assert len(saved) == 1
+        assert saved[0].timeliness == 5
+
+    def test_the_three_stars_and_the_like_are_stored(self):
+        match, _, _ = submitted()
+        players = roster(match)
+
+        saved = submit_peer_ratings(
+            match=match,
+            rater=players[0],
+            ratings=[
+                {
+                    "player_id": str(players[1].id),
+                    "overall": 4,
+                    "timeliness": 5,
+                    "attitude": 3,
+                    "liked": True,
+                }
+            ],
+        )
+        rating = saved[0]
+        assert (rating.overall, rating.timeliness, rating.attitude, rating.liked) == (4, 5, 3, True)
+
+    def test_an_unanswered_star_stays_blank_rather_than_becoming_a_three(self):
+        """A blank is missing data. Scoring it would drag every average to the middle."""
+        match, _, _ = submitted()
+        players = roster(match)
+
+        saved = submit_peer_ratings(
+            match=match,
+            rater=players[0],
+            ratings=[{"player_id": str(players[1].id), "overall": 4}],
+        )
+        assert saved[0].timeliness is None
+        assert saved[0].attitude is None
+        assert saved[0].liked is False
 
     def test_the_per_match_limit_is_enforced(self):
         match, _, _ = submitted(players=4)
@@ -864,3 +944,140 @@ def test_stats_survive_a_resubmission():
     )
     # Replaced wholesale, not merged: the scorer's latest form is the truth.
     assert PlayerStat.objects.filter(scorecard=scorecard).count() == 1
+
+
+def onboarded_match(players: int = 4):
+    """A finished match whose roster all have profiles, as a real one does.
+
+    `match_review` names players by profile id (D39), so a roster row with no profile
+    behind it is not reviewable — which is correct, and which would make every
+    assertion below pass for the wrong reason.
+    """
+    match = played_match(players=players)
+    for user in roster(match):
+        onboard(user)
+    return match
+
+
+class TestMatchReviewPrompts:
+    """The survey that goes out a couple of hours after the whistle (DECISIONS D111)."""
+
+    def test_everybody_who_played_is_asked(self):
+        match = played_match(players=4)
+
+        assert open_match_reviews() == 1
+        assert MatchReviewPrompt.objects.filter(match=match).count() == 4
+        assert Notification.objects.filter(kind=NotificationKind.MATCH_REVIEW_READY).count() == 4
+
+    def test_running_it_again_asks_nobody_twice(self):
+        """It runs every ten minutes. Two notifications about one match is spam."""
+        played_match(players=4)
+        open_match_reviews()
+
+        assert open_match_reviews() == 0
+        assert Notification.objects.filter(kind=NotificationKind.MATCH_REVIEW_READY).count() == 4
+
+    def test_a_match_that_has_only_just_ended_is_not_asked_yet(self):
+        match = played_match(players=4)
+        Booking.objects.filter(pk=match.booking_id).update(
+            time_range=TimestamptzRange(
+                now() - timedelta(minutes=70), now() - timedelta(minutes=10)
+            )
+        )
+
+        assert open_match_reviews() == 0
+        assert not MatchReviewPrompt.objects.filter(match=match).exists()
+
+    def test_a_match_from_last_week_is_never_asked_about(self):
+        """A prompt that opens already closed is noise with a notification attached."""
+        match = played_match(players=4)
+        over = settings.MATCH_REVIEW_WINDOW_HOURS + 2
+        Booking.objects.filter(pk=match.booking_id).update(
+            time_range=TimestamptzRange(
+                now() - timedelta(hours=over + 1), now() - timedelta(hours=over)
+            )
+        )
+
+        assert open_match_reviews() == 0
+        assert not MatchReviewPrompt.objects.filter(match=match).exists()
+
+    def test_a_match_one_person_played_is_skipped(self):
+        match = played_match(players=1)
+
+        assert open_match_reviews() == 0
+        assert not MatchReviewPrompt.objects.filter(match=match).exists()
+
+    def test_dismissing_is_remembered(self):
+        """A pop-up that comes back after it is closed is why people block ads."""
+        match = onboarded_match()
+        open_match_reviews()
+        player = roster(match)[0]
+        assert len(pending_review_prompts(user=player)) == 1
+
+        dismiss_review_prompt(match=match, player=player)
+
+        prompt = MatchReviewPrompt.objects.get(match=match, player=player)
+        assert prompt.dismissed_at is not None
+        assert pending_review_prompts(user=player) == []
+
+    def test_dismissing_twice_keeps_the_first_time(self):
+        match = played_match(players=4)
+        open_match_reviews()
+        player = roster(match)[0]
+
+        first = dismiss_review_prompt(match=match, player=player).dismissed_at
+        again = dismiss_review_prompt(match=match, player=player).dismissed_at
+        assert first == again
+
+    def test_saving_a_review_finishes_the_prompt(self):
+        match = onboarded_match()
+        open_match_reviews()
+        players = roster(match)
+
+        submit_peer_ratings(
+            match=match,
+            rater=players[0],
+            ratings=[{"player_id": str(players[1].id), "overall": 4}],
+        )
+
+        prompt = MatchReviewPrompt.objects.get(match=match, player=players[0])
+        assert prompt.completed_at is not None
+        assert pending_review_prompts(user=players[0]) == []
+        # And it is still pending for everybody else.
+        assert len(pending_review_prompts(user=players[1])) == 1
+
+    def test_the_sheet_comes_back_filled(self):
+        """Saving replaces a rating, so a blank sheet would offer to clear it."""
+        match = onboarded_match()
+        players = roster(match)
+        ratee = players[1].player_profile
+
+        submit_peer_ratings(
+            match=match,
+            rater=players[0],
+            ratings=[
+                {
+                    "player_id": str(players[1].id),
+                    "overall": 4,
+                    "timeliness": 5,
+                    "liked": True,
+                    "tags": ["engine"],
+                }
+            ],
+        )
+
+        sheet = match_review(match=match, user=players[0])
+        row = next(entry for entry in sheet["players"] if entry["profile_id"] == ratee.id)
+        assert row["review"]["overall"] == 4
+        assert row["review"]["timeliness"] == 5
+        assert row["review"]["attitude"] is None
+        assert row["review"]["liked"] is True
+        assert row["review"]["tags"] == ["engine"]
+
+    def test_the_sheet_never_lists_the_reader(self):
+        match = onboarded_match()
+        players = roster(match)
+
+        sheet = match_review(match=match, user=players[0])
+        listed = {entry["profile_id"] for entry in sheet["players"]}
+        assert listed == {user.player_profile.id for user in players[1:]}

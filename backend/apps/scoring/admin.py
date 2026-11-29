@@ -2,6 +2,7 @@ from django.contrib import admin
 from unfold.admin import ModelAdmin, TabularInline
 
 from .models import (
+    MatchReviewPrompt,
     MatchTeam,
     MatchTeamPlayer,
     MotmVote,
@@ -84,7 +85,22 @@ class MotmVoteAdmin(ModelAdmin):
 class PeerRatingAdmin(ModelAdmin):
     # Deliberately does not list the rater: peer ratings are anonymous to recipients,
     # and support should not casually see who said what either.
-    list_display = ("match", "ratee", "overall", "created_at")
-    list_filter = ("overall",)
+    list_display = ("match", "ratee", "overall", "timeliness", "attitude", "liked", "created_at")
+    list_filter = ("overall", "timeliness", "attitude", "liked")
     search_fields = ("match__id",)
     autocomplete_fields = ("match", "rater", "ratee")
+
+
+@admin.register(MatchReviewPrompt)
+class MatchReviewPromptAdmin(ModelAdmin):
+    """Who was asked to review a match, and what they did about it (DECISIONS D111).
+
+    Read-only in effect: support's question is "was this player ever asked", and
+    answering it does not involve editing the answer.
+    """
+
+    list_display = ("match", "player", "closes_at", "dismissed_at", "completed_at")
+    list_filter = ("closes_at",)
+    search_fields = ("match__id",)
+    autocomplete_fields = ("match", "player")
+    readonly_fields = ("closes_at", "dismissed_at", "completed_at")

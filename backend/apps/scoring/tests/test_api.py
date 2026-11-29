@@ -16,6 +16,7 @@ from apps.scoring.services import (
     cast_motm_vote,
     close_motm_voting,
     get_or_create_scorecard,
+    open_match_reviews,
 )
 from apps.turfs.models import TurfMembership
 from apps.turfs.tests.factories import TurfMembershipFactory
@@ -396,11 +397,10 @@ class TestMotmAndRatings:
         )
         assert response.status_code == 200, response.data
 
-        card = client.get(f"/api/v1/matches/{match.id}/scorecard").data
-        assert set(card["my_peer_tags"][str(ratee.id)]) == {
-            "cool_as_cucumber",
-            "baap_ka_beta",
-        }
+        sheet = client.get(f"/api/v1/matches/{match.id}/review").data
+        row = next(entry for entry in sheet["players"] if entry["profile_id"] == str(ratee.id))
+        assert set(row["review"]["tags"]) == {"cool_as_cucumber", "baap_ka_beta"}
+        assert row["review"]["overall"] == 5
 
     def test_the_tag_catalogue_lists_every_sticker(self, client):
         match, _, _ = ready_to_score(players=4)
@@ -476,3 +476,133 @@ def test_an_unlocked_match_is_not_in_the_results(client):
 
     results = client.get(f"/api/v1/players/{get_or_create_profile(player).id}/results").data
     assert results == []
+
+
+class TestMatchReviews:
+    """The post-match survey, end to end over the API (DECISIONS D111)."""
+
+    def sheet_of(self, client, match):
+        return client.get(f"/api/v1/matches/{match.id}/review").data
+
+    def test_the_prompt_lists_the_other_players(self, client):
+        match = played_match(players=4)
+        players = roster(match)
+        for user in players:
+            get_or_create_profile(user)
+        open_match_reviews()
+
+        client.force_authenticate(players[0])
+        response = client.get("/api/v1/me/match-reviews")
+
+        assert response.status_code == 200
+        assert len(response.data) == 1
+        prompt = response.data[0]
+        assert prompt["match_id"] == str(match.id)
+        assert prompt["is_open"] is True
+        assert len(prompt["players"]) == 3
+        assert str(get_or_create_profile(players[0]).id) not in {
+            entry["profile_id"] for entry in prompt["players"]
+        }
+
+    def test_dismissing_takes_it_off_the_list(self, client):
+        match = played_match(players=4)
+        players = roster(match)
+        for user in players:
+            get_or_create_profile(user)
+        open_match_reviews()
+
+        client.force_authenticate(players[0])
+        assert client.post(f"/api/v1/matches/{match.id}/review/dismiss").status_code == 200
+        assert client.get("/api/v1/me/match-reviews").data == []
+
+        # And the sheet itself is still reachable: "not now" is not "never".
+        assert self.sheet_of(client, match)["is_open"] is True
+
+    def test_the_three_stars_the_like_and_a_sticker_go_in_together(self, client):
+        match = played_match(players=4)
+        players = roster(match)
+        ratee = get_or_create_profile(players[1])
+        get_or_create_profile(players[0])
+        open_match_reviews()
+
+        client.force_authenticate(players[0])
+        response = client.post(
+            f"/api/v1/matches/{match.id}/peer-ratings",
+            {
+                "ratings": [
+                    {
+                        "player_id": str(ratee.id),
+                        "overall": 5,
+                        "timeliness": 4,
+                        "attitude": 5,
+                        "liked": True,
+                        "tags": ["always_shows_up"],
+                    }
+                ]
+            },
+            format="json",
+        )
+        assert response.status_code == 200, response.data
+
+        row = next(
+            entry
+            for entry in self.sheet_of(client, match)["players"]
+            if entry["profile_id"] == str(ratee.id)
+        )
+        assert row["review"] == {
+            "overall": 5,
+            "timeliness": 4,
+            "attitude": 5,
+            "liked": True,
+            "tags": ["always_shows_up"],
+        }
+        # Answering it clears the prompt.
+        assert client.get("/api/v1/me/match-reviews").data == []
+
+    def test_the_metrics_land_on_the_profile(self, client):
+        match = played_match(players=4)
+        players = roster(match)
+        ratee = get_or_create_profile(players[1])
+        open_match_reviews()
+
+        for rater, stars in ((players[0], 5), (players[2], 4)):
+            client.force_authenticate(rater)
+            client.post(
+                f"/api/v1/matches/{match.id}/peer-ratings",
+                {
+                    "ratings": [
+                        {
+                            "player_id": str(ratee.id),
+                            "overall": stars,
+                            "timeliness": stars,
+                            "liked": True,
+                        }
+                    ]
+                },
+                format="json",
+            )
+
+        data = client.get(f"/api/v1/players/{ratee.id}/peer-metrics").data
+        metrics = {row["key"]: row for row in data["metrics"]}
+
+        assert data["reviews"] == 2
+        assert data["matches_reviewed"] == 1
+        assert data["likes"] == 2
+        assert metrics["overall"]["stars"] == 4.5
+        assert metrics["timeliness"]["count"] == 2
+        # Nobody answered attitude, so it is not an average of anything.
+        assert metrics["attitude"] == {"key": "attitude", "stars": 0.0, "count": 0}
+
+    def test_nobody_can_review_themselves(self, client):
+        match = played_match(players=4)
+        players = roster(match)
+        me = get_or_create_profile(players[0])
+        open_match_reviews()
+
+        client.force_authenticate(players[0])
+        response = client.post(
+            f"/api/v1/matches/{match.id}/peer-ratings",
+            {"ratings": [{"player_id": str(me.id), "overall": 5, "timeliness": 5}]},
+            format="json",
+        )
+        assert response.status_code == 400

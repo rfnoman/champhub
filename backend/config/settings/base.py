@@ -203,6 +203,13 @@ CELERY_BEAT_SCHEDULE: dict[str, dict] = {
         "task": "scoring.close_motm",
         "schedule": 3600.0,
     },
+    "open-match-reviews": {
+        "task": "scoring.open_reviews",
+        # Every ten minutes: "a couple of hours after the match" wants to land near the
+        # hour it was promised for, and the query is one indexed scan over finished
+        # matches (DECISIONS D111).
+        "schedule": 600.0,
+    },
     "remind-before-store-cutoff": {
         "task": "store.remind_before_cutoff",
         # Hourly: the window is three hours wide, so this cannot miss one.
@@ -648,6 +655,13 @@ SCORECARD_AUTO_CONFIRM_HOURS = 24
 MOTM_VOTE_WINDOW_HOURS = 24
 # How many other players one person may rate after a match (DOMAIN §7's "up to N").
 PEER_RATING_MAX_PER_MATCH = 10
+# How long after the final whistle the review survey goes out (DECISIONS D111). Long
+# enough that people have left the turf and are on their phones; short enough that they
+# still remember who was late.
+MATCH_REVIEW_DELAY_HOURS = 2
+# And how long it stays open. After this the prompt is gone whether it was answered or
+# not — a survey about a match from last week is a survey nobody can answer honestly.
+MATCH_REVIEW_WINDOW_HOURS = 72
 # Stickers one person may give one other player for one match (tasks.md). Three keeps a
 # tag meaningful: somebody who ticks everything says nothing, and the profile shows the
 # tags a player earns *often*, which only separates people if giving one costs something.

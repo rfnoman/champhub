@@ -8,6 +8,7 @@ from .views import (
     MyAvailabilityDetailView,
     MyAvailabilityView,
     PlayerFairPlayView,
+    PlayerPeerMetricsView,
     PlayerRatingHistoryView,
     PlayerSearchView,
     PlayerTagCatalogueView,
@@ -51,5 +52,10 @@ urlpatterns = [
     ),
     path("player-tags", PlayerTagCatalogueView.as_view(), name="player-tag-catalogue"),
     path("players/<uuid:player_id>/tags", PlayerTagsView.as_view(), name="player-tags"),
+    path(
+        "players/<uuid:player_id>/peer-metrics",
+        PlayerPeerMetricsView.as_view(),
+        name="player-peer-metrics",
+    ),
     path("leaderboard", LeaderboardView.as_view(), name="leaderboard"),
 ]

@@ -288,10 +288,17 @@ class MotmVote(BaseModel):
 
 
 class PeerRating(BaseModel):
-    """One player rating another after a match (DOMAIN §7).
+    """One player rating another after a match (DOMAIN §7, DECISIONS D111).
 
     **Anonymous to the recipient**: the rater is stored so a person cannot rate the same
     opponent twice, but nothing in the API ever returns who gave what.
+
+    Three stars and a like, not one. `overall` is how the player *played* and is the only
+    one the rating engine reads. `timeliness` and `attitude` are about the person rather
+    than the performance — did they turn up when they said they would, were they decent
+    about it — and those are the two things a stranger filling a match actually wants to
+    know and the two nobody can award themselves. They are optional, because a rater who
+    only wants to give stars for the football should not be forced to judge punctuality.
     """
 
     match = models.ForeignKey(Match, on_delete=models.CASCADE, related_name="peer_ratings")
@@ -305,6 +312,28 @@ class PeerRating(BaseModel):
     )
     overall = models.PositiveSmallIntegerField(
         _("overall"), validators=[MinValueValidator(1), MaxValueValidator(5)]
+    )
+    timeliness = models.PositiveSmallIntegerField(
+        _("timeliness"),
+        null=True,
+        blank=True,
+        validators=[MinValueValidator(1), MaxValueValidator(5)],
+        help_text="Did they turn up when they said they would. Optional.",
+    )
+    attitude = models.PositiveSmallIntegerField(
+        _("attitude"),
+        null=True,
+        blank=True,
+        validators=[MinValueValidator(1), MaxValueValidator(5)],
+        help_text="What they were like to play with. Optional.",
+    )
+    liked = models.BooleanField(
+        _("liked"),
+        default=False,
+        help_text=(
+            "The one-tap version of all of this: would play with them again. Counted on "
+            "the profile rather than averaged."
+        ),
     )
     skill_taps = models.JSONField(
         _("skill taps"),
@@ -328,6 +357,66 @@ class PeerRating(BaseModel):
 
     def __str__(self) -> str:
         return f"{self.ratee}: {self.overall}/5"
+
+
+class MatchReviewPrompt(BaseModel):
+    """One player's invitation to review the others, a couple of hours after the whistle
+    (DECISIONS D111).
+
+    A row per player rather than a flag on the match, because the three things worth
+    knowing are per person: whether they were asked, whether they said no, and whether
+    they finished. "Said no" in particular has to be written down — the prompt is a
+    pop-up, and a pop-up that comes back after it is dismissed is the reason people
+    install ad blockers.
+
+    Timestamps rather than a status machine. There is no transition here that another
+    part of the app needs to validate a from-state for, and the model this follows is
+    `Notification.read_at` rather than `Booking.status`: `dismissed_at` and
+    `completed_at` are facts about when something happened, and a prompt that was
+    dismissed *and* later filled in from the match page is not a contradiction.
+
+    `closes_at` is stored rather than derived so the pending-prompt query — which runs
+    on every page load of the signed-in area — is one indexed filter and no join.
+    """
+
+    match = models.ForeignKey(Match, on_delete=models.CASCADE, related_name="review_prompts")
+    player = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="match_review_prompts"
+    )
+    closes_at = models.DateTimeField(
+        _("closes at"),
+        help_text="After this the survey is over, answered or not.",
+    )
+    dismissed_at = models.DateTimeField(
+        _("dismissed at"),
+        null=True,
+        blank=True,
+        help_text="They closed the pop-up. It is not offered again for this match.",
+    )
+    completed_at = models.DateTimeField(
+        _("completed at"), null=True, blank=True, help_text="They saved at least one review."
+    )
+
+    class Meta:
+        verbose_name = _("match review prompt")
+        verbose_name_plural = _("match review prompts")
+        ordering = ["-created_at"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["match", "player"], name="one_review_prompt_per_player_per_match"
+            ),
+        ]
+        indexes = [
+            # "What am I still being asked about?" — the query behind the pop-up.
+            models.Index(fields=["player", "closes_at"], name="review_prompt_pending_idx"),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.player} to review {self.match}"
+
+    @property
+    def is_answered(self) -> bool:
+        return self.dismissed_at is not None or self.completed_at is not None
 
 
 #: Importable aliases for ENUM_NAME_OVERRIDES (see apps/turfs/models.py).

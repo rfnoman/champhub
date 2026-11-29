@@ -25,6 +25,7 @@ from .selectors import (
     availability_for,
     leaderboard,
     open_conduct_reports,
+    peer_metrics_for,
     search_players,
     sport_totals,
     tag_catalogue,
@@ -40,6 +41,7 @@ from .serializers import (
     EarnedTagSerializer,
     FairPlaySerializer,
     LeaderboardEntrySerializer,
+    PeerMetricsSerializer,
     PlayerSearchResultSerializer,
     PlayerTagSerializer,
     RatingChangeSerializer,
@@ -398,3 +400,26 @@ class PlayerTagsView(APIView):
     def get(self, request, player_id):
         profile = get_object_or_404(profile_queryset(), id=player_id)
         return Response(EarnedTagSerializer(tags_for(profile=profile), many=True).data)
+
+
+class PlayerPeerMetricsView(APIView):
+    """What other players said about this one (DECISIONS D111).
+
+    The general metrics: how they played, whether they turned up on time, what they were
+    like to be around, and how many people would play with them again. Read-only by
+    construction — there is no endpoint that lets anybody write their own, which is the
+    whole point of them.
+
+    Signed in, like every other part of a profile.
+    """
+
+    permission_classes = [IsAuthenticated]
+
+    @extend_schema(
+        operation_id="player_peer_metrics",
+        summary="A player's peer-given metrics",
+        responses={200: PeerMetricsSerializer},
+    )
+    def get(self, request, player_id):
+        profile = get_object_or_404(profile_queryset(), id=player_id)
+        return Response(PeerMetricsSerializer(peer_metrics_for(profile=profile)).data)

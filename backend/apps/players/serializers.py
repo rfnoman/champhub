@@ -5,10 +5,35 @@ from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
 from apps.accounts.usernames import MAX_LENGTH as USERNAME_MAX_LENGTH
+from apps.ratings.stars import stars_from
 from apps.sports.models import Sport
 from apps.sports.serializers import SportSummarySerializer
 
 from .models import RATING_MAX, RATING_MIN, PlayerProfile, PlayerSport, PlayerSportRating
+
+
+@extend_schema_field(serializers.FloatField())
+class StarsField(serializers.Field):
+    """A 1–99 value as stars, converted server-side (DECISIONS D106, D111).
+
+    Every rated thing a player reads is now five stars — the overall, the skills and the
+    shared attributes — and the arithmetic lives in `apps/ratings/stars.py` so the two
+    frontends cannot disagree about whether 64 is three stars or three and a half. The
+    stored `value` stays 1–99: the engine needs the resolution, and a card still bands
+    and sorts by it.
+
+    `source="*"` so the field is handed the whole row and can read its `value`, which is
+    what lets one field serve both skills and attributes.
+    """
+
+    def __init__(self, **kwargs):
+        kwargs.setdefault("read_only", True)
+        kwargs.setdefault("source", "*")
+        super().__init__(**kwargs)
+
+    def to_representation(self, instance) -> float:
+        value = instance["value"] if isinstance(instance, dict) else getattr(instance, "value", 0)
+        return stars_from(value)
 
 
 class PlayerAttributeSerializer(serializers.Serializer):
@@ -17,6 +42,7 @@ class PlayerAttributeSerializer(serializers.Serializer):
     key = serializers.CharField(source="attribute.key")
     label = serializers.CharField(source="attribute.display_label")
     value = serializers.IntegerField()
+    stars = StarsField()
     source = serializers.CharField()
 
 
@@ -24,6 +50,7 @@ class PlayerSkillSerializer(serializers.Serializer):
     key = serializers.CharField(source="sport_skill.key")
     label = serializers.CharField(source="sport_skill.display_label")
     value = serializers.IntegerField()
+    stars = StarsField()
     source = serializers.CharField()
     counts_toward_overall = serializers.BooleanField(source="sport_skill.counts_toward_overall")
 

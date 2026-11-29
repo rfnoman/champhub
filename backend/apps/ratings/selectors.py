@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import date
 from decimal import Decimal
 
-from django.db.models import Case, Count, F, FloatField, Q, QuerySet, Value, When
+from django.db.models import Avg, Case, Count, F, FloatField, Q, QuerySet, Value, When
 from django.db.models.functions import Coalesce
 from django.utils.timezone import now
 
@@ -275,3 +275,55 @@ def tags_for(*, profile: PlayerProfile, limit: int | None = None) -> list[dict]:
         }
         for row in rows
     ]
+
+
+def peer_metrics_for(*, profile: PlayerProfile) -> dict:
+    """The things other players said about this one, averaged (DECISIONS D111).
+
+    Three stars and a like, over every review this player has ever been given. Shown
+    with `matches_reviewed` beside them, because an average is meaningless without it:
+    five stars from one evening is one person's opinion, and four and a half over forty
+    matches is a fact.
+
+    Each average counts only the reviews that answered that question — `timeliness` and
+    `attitude` are optional, and folding a blank into the mean as a three would drag
+    everybody towards the middle. All of it is anonymous to the recipient, exactly like
+    the ratings and the stickers it arrives with (DOMAIN §7).
+    """
+    from apps.scoring.models import PeerRating
+
+    from .stars import MAX_STARS
+
+    # The aliases are suffixed because `overall=Avg("overall")` would shadow the column
+    # for the `Count` beside it, and Django refuses to count an aggregate.
+    rows = PeerRating.objects.filter(ratee=profile.user_id).aggregate(
+        reviews=Count("id"),
+        matches=Count("match", distinct=True),
+        likes=Count("id", filter=Q(liked=True)),
+        overall_avg=Avg("overall"),
+        overall_n=Count("overall"),
+        timeliness_avg=Avg("timeliness"),
+        timeliness_n=Count("timeliness"),
+        attitude_avg=Avg("attitude"),
+        attitude_n=Count("attitude"),
+    )
+
+    def half(value) -> float:
+        """To the nearest half star, the same resolution `stars_from` rounds to."""
+        if value is None:
+            return 0.0
+        return round(min(float(value), float(MAX_STARS)) * 2) / 2
+
+    return {
+        "reviews": rows["reviews"],
+        "matches_reviewed": rows["matches"],
+        "likes": rows["likes"],
+        "metrics": [
+            {
+                "key": key,
+                "stars": half(rows[f"{key}_avg"]),
+                "count": rows[f"{key}_n"],
+            }
+            for key in ("overall", "timeliness", "attitude")
+        ],
+    }

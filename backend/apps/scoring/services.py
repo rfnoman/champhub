@@ -33,6 +33,7 @@ from apps.turfs.services import TURF_STAFF_ROLES, has_turf_role
 from .hooks import scorecard_locked
 from .models import (
     MatchResult,
+    MatchReviewPrompt,
     MatchTeam,
     MatchTeamPlayer,
     MotmVote,
@@ -714,14 +715,114 @@ def close_motm_voting(*, scorecard: Scorecard, decided_by=None) -> Scorecard:
 # ---------------------------------------------------------------------------
 # Peer ratings (DOMAIN §7)
 # ---------------------------------------------------------------------------
+def review_window(match: Match) -> tuple:
+    """When the review survey for this match opens and closes (DECISIONS D111).
+
+    Measured from the final whistle rather than from the scorecard: the two questions
+    this survey exists to ask — were they on time, were they decent about it — have
+    answers whether or not anybody got round to entering a score.
+    """
+    ends_at = match.ends_at
+    return (
+        ends_at + timedelta(hours=float(settings.MATCH_REVIEW_DELAY_HOURS)),
+        ends_at + timedelta(hours=float(settings.MATCH_REVIEW_WINDOW_HOURS)),
+    )
+
+
+def reviews_open(match: Match, *, moment=None) -> bool:
+    """Whether reviews for this match can still be given."""
+    moment = moment or now()
+    opens_at, closes_at = review_window(match)
+    return opens_at <= moment < closes_at
+
+
+@transaction.atomic
+def open_match_reviews(*, limit: int = 200) -> int:
+    """Ask everybody who played to review the others (DECISIONS D111).
+
+    Runs on a schedule a couple of hours after the whistle. Creates one prompt per
+    player and tells them once; a match whose prompts already exist is skipped, so
+    running this twice does not send two notifications.
+
+    A match with one person on the roster is skipped rather than prompted — there is
+    nobody to review, and asking is worse than saying nothing.
+    """
+    moment = now()
+    delay = timedelta(hours=float(settings.MATCH_REVIEW_DELAY_HOURS))
+    window = timedelta(hours=float(settings.MATCH_REVIEW_WINDOW_HOURS))
+
+    due = (
+        Match.objects.filter(
+            status=MatchStatus.FINISHED,
+            booking__time_range__endswith__lte=moment - delay,
+            # Not a match from last month: a prompt that opens already closed is noise.
+            booking__time_range__endswith__gt=moment - window,
+            # Already asked. The prompt rows are the record of that, so this job is
+            # safe to run every ten minutes.
+            review_prompts__isnull=True,
+        )
+        .select_related("booking__ground__turf", "sport")
+        .prefetch_related("players__player")[:limit]
+    )
+
+    opened = 0
+    for match in due:
+        players = [entry.player for entry in match.players.all()]
+        if len(players) < 2:
+            continue
+
+        _, closes_at = review_window(match)
+        MatchReviewPrompt.objects.bulk_create(
+            [
+                MatchReviewPrompt(match=match, player=player, closes_at=closes_at)
+                for player in players
+            ],
+            ignore_conflicts=True,
+        )
+        notify_many(
+            users=players,
+            kind=NotificationKind.MATCH_REVIEW_READY,
+            url=f"/matches/{match.id}/review",
+            data={"match_id": str(match.id)},
+            turf=match.turf.name,
+            sport=match.sport.name,
+        )
+        opened += 1
+
+    return opened
+
+
+def dismiss_review_prompt(*, match: Match, player) -> MatchReviewPrompt | None:
+    """They said no thanks. The pop-up does not come back for this match.
+
+    Only the pop-up: the survey itself stays reachable from the match until the window
+    closes, because "not now" and "never" are different answers and only one of them was
+    given.
+    """
+    prompt = MatchReviewPrompt.objects.filter(match=match, player=player).first()
+    if prompt is None or prompt.dismissed_at is not None:
+        return prompt
+    prompt.dismissed_at = now()
+    prompt.save(update_fields=["dismissed_at", "updated_at"])
+    return prompt
+
+
 @transaction.atomic
 def submit_peer_ratings(*, match: Match, rater, ratings: list[dict]) -> list[PeerRating]:
     """Rate other players 1–5 after the match, and hand out stickers. Anonymous.
+
+    Three stars rather than one (DECISIONS D111): `overall` for how they played, and
+    optionally `timeliness` and `attitude` for the two things a player cannot award
+    themselves. `liked` is the one-tap version — would play with them again.
 
     Re-submitting replaces the earlier rating rather than adding a second — a player
     changing their mind is normal, stuffing the ballot is not. The same applies to the
     tags: each entry's `tags` is the **complete** set this rater gives this player for
     this match, so unticking one and saving again takes it back.
+
+    Open from a couple of hours after the whistle until the window closes, and **not**
+    gated on the scorecard: whether somebody turned up on time is a fact about the
+    evening, not about whether anybody entered a score.
     """
     roster = {
         str(entry.player_id): entry.player for entry in match.players.select_related("player")
@@ -729,9 +830,11 @@ def submit_peer_ratings(*, match: Match, rater, ratings: list[dict]) -> list[Pee
     if str(rater.id) not in roster:
         raise ValidationError({"rater": "Only players in the match can rate."})
 
-    scorecard = Scorecard.objects.filter(match=match).first()
-    if scorecard is None or scorecard.submitted_at is None:
-        raise ValidationError({"match": "Rating opens when the scorecard is submitted."})
+    if not reviews_open(match):
+        opens_at, _ = review_window(match)
+        if now() < opens_at:
+            raise ValidationError({"match": "Reviews open a couple of hours after the match."})
+        raise ValidationError({"match": "Reviews for this match have closed."})
 
     limit = int(settings.PEER_RATING_MAX_PER_MATCH)
     if len(ratings) > limit:
@@ -753,7 +856,13 @@ def submit_peer_ratings(*, match: Match, rater, ratings: list[dict]) -> list[Pee
             match=match,
             rater=rater,
             ratee=roster[ratee_id],
-            defaults={"overall": overall, "skill_taps": entry.get("skill_taps") or []},
+            defaults={
+                "overall": overall,
+                "timeliness": _optional_star(entry.get("timeliness")),
+                "attitude": _optional_star(entry.get("attitude")),
+                "liked": bool(entry.get("liked")),
+                "skill_taps": entry.get("skill_taps") or [],
+            },
         )
         _set_tag_awards(
             match=match,
@@ -763,7 +872,25 @@ def submit_peer_ratings(*, match: Match, rater, ratings: list[dict]) -> list[Pee
         )
         saved.append(rating)
 
+    MatchReviewPrompt.objects.filter(match=match, player=rater, completed_at__isnull=True).update(
+        completed_at=now()
+    )
+
     return saved
+
+
+def _optional_star(value) -> int | None:
+    """``None`` when it was not given, 1–5 when it was, an error otherwise.
+
+    Left blank rather than defaulted: a timeliness nobody answered is missing data, and
+    scoring it a 3 would quietly drag every average towards the middle.
+    """
+    if value in (None, ""):
+        return None
+    star = int(value)
+    if not 1 <= star <= 5:
+        raise ValidationError({"ratings": "A rating is between 1 and 5."})
+    return star
 
 
 def _set_tag_awards(*, match: Match, giver, receiver, keys: list[str]) -> None:

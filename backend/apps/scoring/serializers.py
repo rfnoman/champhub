@@ -10,7 +10,6 @@ from .models import (
     MatchResult,
     MatchTeam,
     MotmVote,
-    PeerRating,
     Scorecard,
     ScorecardEvent,
     ScorecardStatus,
@@ -123,8 +122,6 @@ class ScorecardSerializer(serializers.ModelSerializer):
     can_resolve = serializers.SerializerMethodField()
     motm_voting_open = serializers.SerializerMethodField()
     my_motm_vote = serializers.SerializerMethodField()
-    my_peer_ratings = serializers.SerializerMethodField()
-    my_peer_tags = serializers.SerializerMethodField()
 
     class Meta:
         model = Scorecard
@@ -159,8 +156,6 @@ class ScorecardSerializer(serializers.ModelSerializer):
             "can_resolve",
             "motm_voting_open",
             "my_motm_vote",
-            "my_peer_ratings",
-            "my_peer_tags",
         ]
         read_only_fields = fields
 
@@ -260,49 +255,6 @@ class ScorecardSerializer(serializers.ModelSerializer):
         vote = MotmVote.objects.filter(match=obj.match_id, voter=user).first()
         return profile_id_of(vote.nominee) if vote else None
 
-    @extend_schema_field(serializers.DictField(child=serializers.IntegerField()))
-    def get_my_peer_ratings(self, obj) -> dict:
-        """What this reader already gave, keyed by profile id.
-
-        Without it the stars come back empty on every reload and a player cannot tell a
-        saved rating from an unsaved one.
-        """
-        user = self._user()
-        if not user or not user.is_authenticated:
-            return {}
-        return {
-            str(profile_id_of(rating.ratee)): rating.overall
-            for rating in PeerRating.objects.filter(match=obj.match_id, rater=user).select_related(
-                "ratee__player_profile"
-            )
-            if profile_id_of(rating.ratee)
-        }
-
-    @extend_schema_field(
-        serializers.DictField(child=serializers.ListField(child=serializers.CharField()))
-    )
-    def get_my_peer_tags(self, obj) -> dict:
-        """The stickers this reader already gave, keyed by profile id (tasks.md).
-
-        Same reason as `my_peer_ratings`: saving replaces the set, so the picker has to
-        come back ticked or a reload would silently offer to take them all away.
-        """
-        from apps.ratings.models import PlayerTagAward
-
-        user = self._user()
-        if not user or not user.is_authenticated:
-            return {}
-
-        given: dict[str, list[str]] = {}
-        awards = PlayerTagAward.objects.filter(match=obj.match_id, giver=user).select_related(
-            "tag", "receiver__player_profile"
-        )
-        for award in awards:
-            profile_id = profile_id_of(award.receiver)
-            if profile_id:
-                given.setdefault(str(profile_id), []).append(award.tag.key)
-        return given
-
 
 class PublicScorecardSerializer(ScorecardSerializer):
     """The shareable version: no reader-specific permissions or history."""
@@ -318,8 +270,6 @@ class PublicScorecardSerializer(ScorecardSerializer):
                 "can_resolve",
                 "motm_voting_open",
                 "my_motm_vote",
-                "my_peer_ratings",
-                "my_peer_tags",
                 "events",
                 "dispute_reason",
             }
@@ -369,6 +319,12 @@ class MotmVoteSerializer(serializers.Serializer):
 class PeerRatingEntrySerializer(serializers.Serializer):
     player_id = serializers.UUIDField()
     overall = serializers.IntegerField(min_value=1, max_value=5)
+    #: The two things a player cannot award themselves (DECISIONS D111). Optional, and
+    #: left out rather than defaulted — a blank is missing data, not a three.
+    timeliness = serializers.IntegerField(min_value=1, max_value=5, required=False, allow_null=True)
+    attitude = serializers.IntegerField(min_value=1, max_value=5, required=False, allow_null=True)
+    #: Would play with them again. Counted on the profile rather than averaged.
+    liked = serializers.BooleanField(required=False, default=False)
     skill_taps = serializers.ListField(
         child=serializers.CharField(max_length=40), required=False, default=list
     )
@@ -381,6 +337,48 @@ class PeerRatingEntrySerializer(serializers.Serializer):
 
 class PeerRatingsSerializer(serializers.Serializer):
     ratings = PeerRatingEntrySerializer(many=True)
+
+
+class MyReviewSerializer(serializers.Serializer):
+    """What this reader already gave one player for one match.
+
+    Present so the sheet comes back filled: saving **replaces** a rating rather than
+    adding to it, so a blank form would offer to clear what they had already given.
+    """
+
+    overall = serializers.IntegerField()
+    timeliness = serializers.IntegerField(allow_null=True)
+    attitude = serializers.IntegerField(allow_null=True)
+    liked = serializers.BooleanField()
+    tags = serializers.ListField(child=serializers.CharField())
+
+
+class ReviewablePlayerSerializer(serializers.Serializer):
+    profile_id = serializers.UUIDField()
+    name = serializers.CharField()
+    review = MyReviewSerializer(allow_null=True)
+
+
+class MatchReviewSerializer(serializers.Serializer):
+    """One match's review sheet, for the player reading it (DECISIONS D111).
+
+    The one shape behind the pop-up, the match's review page and the scorecard, so the
+    three cannot disagree about who is reviewable or what this reader has already said.
+    Nothing here says what anybody *else* gave: the reviews are anonymous to their
+    recipients (DOMAIN §7), and that includes being anonymous in the payload.
+    """
+
+    match_id = serializers.UUIDField()
+    sport = serializers.CharField()
+    turf_name = serializers.CharField()
+    played_at = serializers.DateTimeField()
+    opens_at = serializers.DateTimeField()
+    closes_at = serializers.DateTimeField()
+    is_open = serializers.BooleanField()
+    has_opened = serializers.BooleanField(
+        help_text="False before the window opens, so a client can tell 'not yet' from 'too late'."
+    )
+    players = ReviewablePlayerSerializer(many=True)
 
 
 class ResultSummarySerializer(serializers.Serializer):

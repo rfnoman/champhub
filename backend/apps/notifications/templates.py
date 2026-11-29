@@ -148,6 +148,11 @@ TEMPLATES: dict[str, Template] = {
         "body": "{sport} at {turf}, {score}. Nicely done.",
         "email": True,
     },
+    NotificationKind.MATCH_REVIEW_READY: {
+        "title": "How was {sport} at {turf}?",
+        "body": "Takes a minute: stars for the other players, and who you would play with again.",
+        "email": False,
+    },
     NotificationKind.STOCK_LOW: {
         "title": "{product} is running low",
         "body": "{available} left at {turf}. Worth restocking before the evening rush.",

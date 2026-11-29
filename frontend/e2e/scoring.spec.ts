@@ -110,4 +110,39 @@ test.describe("scorecard", () => {
     const response = await page.goto(`/scorecards/${matchId}`);
     expect(response?.status()).toBe(404);
   });
+
+  test("the review sheet will not open before the match has been played", async ({
+    signedInPage: page,
+  }) => {
+    // The survey opens a couple of hours after the final whistle (DECISIONS D111), and a
+    // booking can only be made for the future — so what this suite can reach is the
+    // gate, which is the half worth protecting here. The window itself, the prompts and
+    // the averages are covered by `apps/scoring/tests` against a backdated match.
+    await finishOnboarding(page);
+    const matchId = await organiseAMatch(page, "mirpur-turf-club");
+
+    await page.goto(`/matches/${matchId}/review`);
+    await expect(page.getByRole("heading", { level: 1, name: "Review the players" })).toBeVisible();
+    // Not open, and the copy says which kind of not open: a match that has not been
+    // played is not a survey somebody missed.
+    await expect(page.getByText(/Opens after the match/)).toBeVisible();
+    // Nobody else booked on, so there is nothing to ask about either way.
+    await expect(page.getByText(/Nobody else on this roster/)).toBeVisible();
+    await expect(page.getByTestId("review-sheet")).toHaveCount(0);
+
+    // And nothing is being asked yet, so the pop-up stays away.
+    await page.goto("/profile");
+    await expect(page.getByTestId("review-prompt")).toHaveCount(0);
+  });
+
+  test("the profile keeps a place for what other players said", async ({ signedInPage: page }) => {
+    await finishOnboarding(page);
+
+    await page.goto("/profile");
+    const metrics = page.getByTestId("peer-metrics");
+    await expect(metrics).toBeVisible();
+    // A brand-new player has been reviewed by nobody, and the card says so rather than
+    // showing five empty stars that read as a score of zero.
+    await expect(metrics.getByText(/No reviews yet/)).toBeVisible();
+  });
 });

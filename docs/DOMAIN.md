@@ -96,6 +96,13 @@ how one person names another anywhere in the product.
   and display on every sport card.
 - Profile shows per sport: overall rating, skills, matches, wins, MOTM, sport stats,
   form (last 5), reliability, fair-play badge, grounds played.
+- **Every rating a player reads is five stars**, in half steps, converted from the stored
+  1–99 by `apps/ratings/stars.py` — the overall, each skill and each shared attribute
+  (DECISIONS D106, D111). The engine keeps 1–99; the frontends never convert.
+- Profile also shows the **peer-given metrics**, which the player cannot set: average
+  overall, timeliness and attitude as stars, the number of people who would play with them
+  again, and the number of reviews and matches those averages come from (§7, DECISIONS
+  D111). Beside them, the stickers other players gave (§8).
 - `discoverable` flag (default true) controls appearance in player search.
 - `available_to_play` windows: player can post "free on <date/time range> in <area>".
 
@@ -187,12 +194,28 @@ how one person names another anywhere in the product.
 - Staff-entered or staff-confirmed scorecards get `verified_by_staff=True` (higher rating weight).
 - **MOTM**: only roster players vote, not for themselves, window closes 24h after submit.
   Tie → higher stat contribution → scorer decides.
-- **Peer ratings**: after the match each player may rate up to N others 1–5 (overall + optional
-  skill taps). Anonymous to recipients.
+- **Peer ratings and the post-match review** (DECISIONS D111): a couple of hours after the
+  final whistle every player on the roster is asked, once, to review the others — in the app
+  as a pop-up ("do you want to review the players?") and as a notification. Closing the
+  pop-up closes it for that match for good; the sheet itself stays reachable at
+  `/matches/{id}/review` until the window shuts.
+  - Each player may rate up to N others, and gives per player: **overall** 1–5 (how they
+    played), **timeliness** 1–5 and **attitude** 1–5 (both optional — a blank is missing
+    data, never a 3), a **like** ("would play with them again"), optional skill taps and up
+    to `PEER_TAGS_MAX_PER_PLAYER` stickers (§8).
+  - The window runs from `MATCH_REVIEW_DELAY_HOURS` after the match ends until
+    `MATCH_REVIEW_WINDOW_HOURS` after it. **It does not depend on the scorecard**: whether
+    somebody turned up on time is a fact about the evening, not about whether anybody
+    entered a score.
+  - All of it is **anonymous to recipients** — the rater is stored only so one person
+    cannot rate the same player twice.
+  - Only `overall` feeds the rating engine (§8). Timeliness, attitude and likes are shown
+    on the profile and nowhere else.
 - Live scoring (optional, see DECISIONS D6): scorer updates score during the match; followers see it.
 
 ## 8. Ratings and track record
-- Rating per (player, sport), 1–99, plus shared attributes 1–99.
+- Rating per (player, sport), 1–99, plus shared attributes 1–99. Both are **displayed** as
+  five stars (§3); 1–99 is the engine's scale, not the player's.
 - Inputs on each locked scorecard: stat performance (sport weights), peer ratings, MOTM, result
   adjusted by opponent average rating, minutes played.
 - Weighting: verified scorecards ×1.5; recency decay (recent matches weigh more);

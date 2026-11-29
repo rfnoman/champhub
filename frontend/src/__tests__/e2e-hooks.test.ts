@@ -86,9 +86,28 @@ describe("locators the e2e suite depends on", () => {
     expect(board).toContain('id="board-sport"');
   });
 
-  it("keeps the rating bar a meter", () => {
+  it("keeps a rating row a meter", () => {
+    // The 1–99 bars became five stars (DECISIONS D111), so the `meter` moved with them:
+    // a row of five images called "star" is not a rating to a screen reader.
+    const stars = readFileSync(join(SRC, "components/player/stars.tsx"), "utf8");
+    expect(stars).toContain('role="meter"');
+
     const rating = readFileSync(join(SRC, "components/player/rating.tsx"), "utf8");
-    expect(rating).toContain('role="meter"');
+    expect(rating).toContain("<Stars");
+  });
+
+  it("keeps the review testids the survey spec looks for", () => {
+    // `scoring.spec.ts` asserts on all three: the pop-up must not appear when nothing is
+    // pending, the sheet must not render before the window opens, and the profile card
+    // must exist for a player nobody has reviewed (DECISIONS D111).
+    const prompt = readFileSync(join(SRC, "components/scoring/review-prompt.tsx"), "utf8");
+    expect(prompt).toContain('data-testid="review-prompt"');
+
+    const sheet = readFileSync(join(SRC, "components/scoring/review-sheet.tsx"), "utf8");
+    expect(sheet).toContain('data-testid="review-sheet"');
+
+    const metrics = readFileSync(join(SRC, "components/player/peer-metrics.tsx"), "utf8");
+    expect(metrics).toContain('data-testid="peer-metrics"');
   });
 
   it("gives every page an h1", () => {

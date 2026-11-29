@@ -2494,3 +2494,75 @@ worth repeating here is that **the walk-in time field is free text against a per
 ground** — typing 19:00 on a badminton court that sells 45-minute matches is refused,
 correctly, but the field should offer the slots the ground has rather than letting staff
 guess. That is D102's edge showing through, and it was found by driving the form.
+
+---
+
+## tasks.md — the post-match survey, 2026-11-29
+
+Not a phase: one ask from `tasks.md`, built as `done.md` batch 4. Decision **D111**.
+
+**What a rating never said.** The engine answers "how good is this player". It has never
+answered the two questions somebody actually asks before letting a stranger fill their
+match — will they turn up when they said they would, and will they be bearable when they
+do. Neither can be self-assessed, so `PeerRating` now carries `timeliness`, `attitude` and
+`liked` alongside the `overall` it had, and the profile shows all four with the number of
+reviews and matches behind them. Only `overall` feeds the rating engine; the rest are
+about the person, not the performance.
+
+Both new star fields are **nullable, and stay blank when nobody answered**. A missing
+answer scored as a three would quietly pull every average to the middle, and each average
+counts only the reviews that answered that question. The counts sit beside the figures
+because an average without one is worth gaming: five stars from one evening is an opinion.
+
+**The survey.** `MatchReviewPrompt` is a row per player, created two hours after the final
+whistle by a beat job and closing 72 hours later — both settings. In the app it is a modal
+mounted once for the whole signed-in area, so it finds the player wherever they are rather
+than waiting on the match page for somebody who was never going back to it. It asks
+first — *"Want to review them?"* — and **No thanks means never for that match**, recorded
+server-side rather than in `localStorage`, because a dismissal that comes back on the
+player's other phone is the behaviour this feature would be hated for. Escape and the
+backdrop mean the same thing as the button.
+
+The sheet is one component and one payload (`GET /matches/{id}/review`) rendered in three
+places: the pop-up, the page the notification links to, and the scorecard. That is what
+keeps them from disagreeing about who is reviewable, and it is why `my_peer_ratings` and
+`my_peer_tags` came off the scorecard serializer.
+
+**It is no longer gated on the scorecard**, and that is the change with the longest reach.
+Peer rating used to open when the card was submitted; most matches never get a card, and
+whether somebody was late has nothing to do with whether anybody entered a score. The
+window is measured from the final whistle instead.
+
+**Stars everywhere.** `RatingBar` is gone — skills and shared attributes convert through
+the same `apps/ratings/stars.py` as the overall (D106) and render as five stars, as does
+the landing page's showcase. The cost is honest and deliberate: 62 and 66 were visibly
+different bar widths and are both three stars now.
+
+**Verification.** Backend **2128 passed, 6 skipped** — 26 new. Frontend lint, typecheck,
+`format:check` and 88 Vitest tests clean; two new Playwright specs green against the
+production build. The whole path was driven in Chrome against a backdated booking: the
+pop-up on `/play`, 4★/5★/5★ plus a heart and a sticker, and the figures landing on the
+reviewed player's profile.
+
+**Found on the way.**
+
+- `played_match` backdated two hours, which is exactly the review delay — every
+  peer-rating test would have been a race against the clock. It backdates five now.
+- The sheet needed to tell "not open yet" from "closed", and React's compiler lint refuses
+  a `Date.now()` during render — correctly. The server answers it: `has_opened` beside
+  `is_open`.
+- `Avg("overall")` and `Count("overall")` in one `aggregate()` is a `FieldError`: the
+  alias shadows the column. The aliases are suffixed.
+
+**Follow-ups, honestly.**
+
+- The e2e suite can only reach the *gate* — a booking is always in the future, so a
+  Playwright run cannot sit through a two-hour window. The window, the prompts and the
+  averages are covered by backend tests, and the full path was driven through a throwaway
+  spec that backdated the booking. A test-only "backdate this match" hook would let the
+  real suite cover it.
+- `seed_demo` creates no reviews, so a fresh demo database shows an empty "What other
+  players said" card on every profile.
+- Nothing uses `timeliness` and `attitude` yet beyond display. Reliability (DOMAIN §5) is
+  the obvious consumer: a player repeatedly marked late is the same signal as a late
+  cancellation, and it arrives from people who were standing there.

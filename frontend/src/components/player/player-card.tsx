@@ -5,7 +5,7 @@ import type { PlayerCardProfile, PlayerSportCard } from "@/lib/api/types";
 import { Badge } from "@/components/ui/badge";
 import { sportTheme } from "@/lib/sport-theme";
 
-import { RatingBar, ratingTone } from "./rating";
+import { RatingStars, ratingTone } from "./rating";
 import { Stars } from "./stars";
 
 /**
@@ -136,7 +136,7 @@ export async function PlayerSportCardView({
           {!compact && card.skills.length > 0 && (
             <div className="mt-4 flex flex-col gap-1.5">
               {card.skills.map((skill) => (
-                <RatingBar key={skill.key} label={skill.label} value={skill.value} />
+                <RatingStars key={skill.key} label={skill.label} stars={skill.stars} />
               ))}
             </div>
           )}
@@ -191,7 +191,7 @@ export async function PlayerAttributes({
   return (
     <div className={cn("flex flex-col gap-1.5", className)}>
       {player.attributes.map((attribute) => (
-        <RatingBar key={attribute.key} label={attribute.label} value={attribute.value} />
+        <RatingStars key={attribute.key} label={attribute.label} stars={attribute.stars} />
       ))}
     </div>
   );

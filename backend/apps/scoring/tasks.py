@@ -6,7 +6,11 @@ import logging
 
 from celery import shared_task
 
-from .services import auto_confirm_submitted_scorecards, close_finished_motm_voting
+from .services import (
+    auto_confirm_submitted_scorecards,
+    close_finished_motm_voting,
+    open_match_reviews,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -25,4 +29,13 @@ def close_motm() -> int:
     count = close_finished_motm_voting()
     if count:
         logger.info("Closed MOTM voting on %s match(es)", count)
+    return count
+
+
+@shared_task(name="scoring.open_reviews")
+def open_reviews() -> int:
+    """Send the review survey a couple of hours after the whistle (DECISIONS D111)."""
+    count = open_match_reviews()
+    if count:
+        logger.info("Opened reviews on %s match(es)", count)
     return count

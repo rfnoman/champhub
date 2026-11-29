@@ -233,3 +233,25 @@ class EarnedTagSerializer(serializers.Serializer):
     tone = serializers.CharField()
     description = serializers.CharField()
     count = serializers.IntegerField()
+
+
+class PeerMetricSerializer(serializers.Serializer):
+    """One of the three peer-given stars, with how many reviews it is an average of."""
+
+    key = serializers.ChoiceField(choices=["overall", "timeliness", "attitude"])
+    stars = serializers.FloatField(help_text="0–5 in half steps.")
+    count = serializers.IntegerField(help_text="How many reviews answered this one.")
+
+
+class PeerMetricsSerializer(serializers.Serializer):
+    """What other players said about this one (DECISIONS D111).
+
+    Nobody can set these about themselves; every number here came from somebody who was
+    on the same roster. `matches_reviewed` is shown beside them on purpose — an average
+    with no count behind it says nothing.
+    """
+
+    reviews = serializers.IntegerField()
+    matches_reviewed = serializers.IntegerField()
+    likes = serializers.IntegerField()
+    metrics = PeerMetricSerializer(many=True)

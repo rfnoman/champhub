@@ -54,6 +54,7 @@ class NotificationKind(models.TextChoices):
     SCORECARD_DISPUTED = "scorecard_disputed", _("Scorecard disputed")
     SCORECARD_LOCKED = "scorecard_locked", _("Scorecard final")
     MOTM_AWARDED = "motm_awarded", _("Man of the match")
+    MATCH_REVIEW_READY = "match_review_ready", _("Review the players")
 
     # Phase 07 — inventory
     STOCK_LOW = "stock_low", _("Stock running low")

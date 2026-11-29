@@ -219,6 +219,96 @@ frontends lint, typecheck, format and unit-test clean.
 
 ---
 
+## Batch 4 — 2026-11-29
+
+### The two things a player cannot say about themselves
+
+*From:* "add generel matrix that user cannot set but after each match other player from
+match will be able to add that is timliness, attitude, like … Afte natch is done 1-2 hour
+later a small survey eill sent to all the player. pop up will say do you want to reviw te
+player if closes then gone if says yes then it will open all the name with they can like,
+give star 1 to five, timliness star, attitute star and add a sticker tag. On player
+profile these will show with number of match palyed. Also make all the matrix 1-5 star
+instead of 1-100 bar"
+
+**Built — the metrics.** `PeerRating` gained `timeliness`, `attitude` and `liked`
+alongside the `overall` it already had. The split matters: `overall` is how somebody
+*played* and is the only one the rating engine reads; the other two are about the person,
+and they are the questions a stranger actually asks before letting somebody fill their
+match. Both star fields are **optional and nullable** — a reviewer who only wants to say
+how the football went should not be forced to judge punctuality, and a blank scored as a
+three would drag every average towards the middle. `liked` ("would play with them again")
+is counted rather than averaged.
+
+`GET /players/{id}/peer-metrics` averages each one over the reviews that answered *it*,
+in half-star steps, and returns the counts beside the figures — which is the whole point:
+five stars from one evening is one person's opinion and 4.5 over forty matches is a fact.
+The profile card shows all four with "N reviews from M matches" under the heading.
+
+**Built — the survey.** `MatchReviewPrompt(match, player, closes_at, dismissed_at,
+completed_at)` is a row per player, created by `scoring.open_reviews` — a Celery beat job
+running every ten minutes — two hours after the final whistle, with a notification each.
+The window is `MATCH_REVIEW_DELAY_HOURS=2` to `MATCH_REVIEW_WINDOW_HOURS=72`, both
+settings. A match with one person on the roster is skipped; a match from last week is
+never opened, because a prompt that arrives already closed is noise with a notification
+attached. Re-running the job asks nobody twice.
+
+In the app it is a modal mounted once for the whole signed-in area, so it finds the player
+wherever they are: *"How was the Football? Dhanmondi Arena · 1 other player. Want to
+review them?"* — **No thanks** dismisses it for that match for good, **Review the players**
+expands the same dialog into the sheet. Escape, the backdrop and the corner X all mean
+*No thanks*, and the dismissal is a `POST`, not a `localStorage` flag, because the browser
+is not where "gone" should be remembered. It asks about one match at a time and re-checks
+every five minutes, so a survey that opens on an already-loaded tab still arrives.
+
+The sheet asks per player: three rows of tappable stars, a **Play again** heart, and the
+stickers from D107 — which still appear only once a star has been given. One payload,
+`GET /matches/{id}/review`, feeds the pop-up, the new `/matches/{id}/review` page the
+notification links to, and the scorecard, so the three cannot disagree about who is
+reviewable or what this reader already gave.
+
+**Built — stars everywhere.** `RatingBar` is gone. Skills and shared attributes convert
+through the same `apps/ratings/stars.py` as the overall (D106), exposed as `stars` on
+both serializers, and render as five stars; the marketing showcase follows, so the
+landing page advertises the profile that exists. The `meter` role moved with them — five
+images called "star" is not a rating to a screen reader.
+
+**Deviations worth knowing.**
+
+- **Reviewing no longer requires a scorecard.** `submit_peer_ratings` used to refuse
+  until the card was submitted; it now checks the review window instead. Whether somebody
+  turned up on time is a fact about the evening, and gating it on a score nobody entered
+  would mean most matches collect nothing.
+- **`my_peer_ratings` and `my_peer_tags` came off the scorecard serializer.** With three
+  stars and a like to carry, keeping them there would have meant two shapes for "what I
+  already gave". They live in the review payload now, and the scorecard renders the same
+  `ReviewSheet` component as everything else.
+- **The server says whether the window is open, and also whether it has *opened*.** The
+  sheet has to tell "not yet" from "too late" — one message for both is wrong half the
+  time — and React's compiler lint (rightly) refuses a `Date.now()` during render. Hence
+  `has_opened` beside `is_open`.
+- **Half-star resolution is coarser than the bars it replaces.** 62 and 66 were visibly
+  different widths and are both "three stars". That is the trade the stars were asked
+  for, and it is worth the product owner knowing it was made deliberately.
+- **`played_match` now backdates five hours rather than two.** At two it ended exactly on
+  the review window's boundary, which would have made every peer-rating test a race
+  against the clock.
+
+**Verified.** 2128 backend tests pass, 26 new — the job's four skip cases and its
+idempotency, dismissal, completion, the window at both ends, reviewing with no scorecard
+at all, the blank-stays-blank rule, the sheet coming back filled, and the averages and
+counts over the API. Both new Playwright specs pass against the production build (the
+gate before a match is played, and the profile card for a player nobody has reviewed).
+The full path was then driven in Chrome through a throwaway spec that backdated a real
+booking: the pop-up appeared on `/play`, the sheet took 4★ / 5★ / 5★, a heart and the
+Engine sticker, saved, and the figures came out on the reviewed player's profile as
+"1 review from 1 match" with the sticker beside them. Frontend lint, typecheck,
+format:check and 88 Vitest tests clean.
+
+*Decision recorded:* D111.
+
+---
+
 ## Verification notes — 2026-11-28
 
 Running the end-to-end suites against the **production build** (not `next dev`, per the

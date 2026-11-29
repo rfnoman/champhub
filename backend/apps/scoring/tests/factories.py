@@ -41,7 +41,9 @@ def played_match(
     """A match in the past with ``players`` on the roster.
 
     The slot is backdated so the match is genuinely over — scoring a game that has not
-    kicked off yet is not a case the product has.
+    kicked off yet is not a case the product has. Far enough back that the review window
+    has opened too (`MATCH_REVIEW_DELAY_HOURS`, DECISIONS D111): a match that ended
+    exactly on the boundary made every peer-rating test a race against the clock.
     """
     organiser = organiser or UserFactory()
     match = make_match(booker=organiser, sport=sport, fmt=fmt, max_players=max(2, players))
@@ -51,7 +53,7 @@ def played_match(
 
     if finished:
         Booking.objects.filter(pk=match.booking_id).update(
-            time_range=TimestamptzRange(now() - timedelta(hours=3), now() - timedelta(hours=2))
+            time_range=TimestamptzRange(now() - timedelta(hours=5), now() - timedelta(hours=4))
         )
         match.status = MatchStatus.FINISHED
         match.save(update_fields=["status"])
