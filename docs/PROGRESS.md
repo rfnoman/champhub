@@ -2566,3 +2566,80 @@ reviewed player's profile.
 - Nothing uses `timeliness` and `attitude` yet beyond display. Reliability (DOMAIN §5) is
   the obvious consumer: a player repeatedly marked late is the same signal as a late
   cancellation, and it arrives from people who were standing there.
+
+### The admin gets its own front door (2026-12-01)
+
+Asked for during the Phase 13 deploy work: an admin subdomain, and then — the part that
+changed the design — "why `/admin`, point the subdomain straight at the admin panel".
+Decision **D112**.
+
+`https://admin.champhub.fit/` **is** the admin: the root is the dashboard, `/login/` is
+the login page, and `https://api.champhub.fit/admin/` is now a 404. Same droplet, same
+Django process, two front doors — the hostname every player's phone talks to was also
+serving a login form that leads to every booking, every payment and every identity
+document.
+
+**How the root mount is done, because the obvious way is wrong.** A rewrite in the proxy
+would serve the admin index at `/` and then put `/admin/` back in the address bar on the
+first click, because the admin reverses its own links. So the *hostname chooses the
+URLconf* instead: `apps.core.middleware.AdminHostnameMiddleware` sets `request.urlconf`
+to `config.urls_admin` — `path("", admin.site.urls)` and nothing else — so `reverse()`,
+every form action and every redirect comes out rooted there. Verified on a real server,
+not just in the test client: the login form renders `action="/login/"`.
+
+That has a second consequence worth more than the tidy URL: **the API is not routed on
+that hostname at all**. No `/api/v1/` in that URLconf, so there is nothing to filter and
+Caddy proxies the whole hostname — a path allowlist in the proxy would have been a
+weaker copy of a guarantee Django can simply make. `/static/*` still works because
+WhiteNoise runs as middleware, ahead of any URLconf.
+
+**What changed**
+
+- `backend/config/urls_admin.py` — the admin at `/`. A second URLconf and not a change
+  to `config.urls`, because `/admin/` has to go on working where there is one hostname:
+  a developer's `localhost:8000`, and any deployment that has not split the names.
+- `ADMIN_HOSTNAME`, `ADMIN_ROOT_URLCONF` and `apps.core.middleware` — the hostname rule,
+  ahead of the session and auth middleware (and of `CommonMiddleware`, which resolves
+  the URL to decide about trailing slashes). On other hostnames it 404s `/admin*`.
+  Read from the settings module and **not** through `apps.core.utils.setting`: a bad
+  `PlatformSetting` row for this one would 404 the admin, which is where you would go
+  to delete the row.
+- `deploy/Caddyfile` — an `admin.champhub.fit` site block, and `handle /admin* { respond
+  404 }` on the API's. The three `reverse_proxy` settings that matter — `flush_interval
+  -1` for the SSE stream and the two forwarded headers the anonymous throttle depends on
+  — moved into a snippet both hostnames import, because two copies of those would
+  eventually be two different copies.
+- `deploy/.env.prod.example` — `DJANGO_ALLOWED_HOSTS` carries both hostnames (a host
+  missing there is a 400 before any of this runs) and `ADMIN_HOSTNAME` is set.
+- Phase 13 step 2 gained the `admin` DNS row and the certificate rule; steps 5 and 9
+  check both halves.
+
+**Deliberately not done: a `/admin/*` → `/*` redirect for old links.** With the admin at
+the root, `/admin/` is itself an admin path — the app index for `django.contrib.admin`'s
+own models — and the redirect would break `/admin/logentry/` the day somebody registers
+`LogEntry`. Those visitors land on the login page anyway, via the admin's catch-all.
+
+**Verified**
+
+- The Caddyfile under `caddy validate` in the real `caddy:2-alpine` image, then driven
+  for real: Caddy plus a stub backend on a throwaway Docker network, curl with
+  `--resolve` on both hostnames. On `admin`, `/`, `/login/`, `/turfs/turf/` and
+  `/static/…` all reach Django; on `api`, `/admin`, `/admin/` and `/admin/login/` are
+  404 from Caddy and `/api/v1/health` is untouched.
+- The real Django with `ADMIN_HOSTNAME=admin.localhost`: `/` → 302 to `/login/`,
+  `/login/` → 200 with `action="/login/"`, `/api/v1/health` bounced to the admin login
+  rather than served, and on `localhost` `/admin/login/` → 404 with the API still 200.
+- 2141 backend tests pass, including nine on the hostname (the root, the rendered links,
+  the port and case in the Host header, that the API is unreachable there, and that an
+  unset value leaves the admin at `/admin/` where it has always been) and two on the
+  production settings.
+
+**Not done, because they are not ours to do**
+
+- The Cloudflare A record for `admin` (proxied) and an origin certificate naming
+  `champhub.fit, *.champhub.fit`. The existing certificate is for `api.champhub.fit`
+  alone, and a handshake against `admin.` with it fails in a way that mentions neither
+  Caddy nor the missing name.
+- A Cloudflare WAF rule limiting that hostname to the admins' addresses. It belongs at
+  the edge, not in Caddy, and it is only possible now that the admin is a hostname of
+  its own.

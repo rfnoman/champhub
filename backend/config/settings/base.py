@@ -98,6 +98,9 @@ INSTALLED_APPS = DJANGO_APPS + THIRD_PARTY_APPS + LOCAL_APPS
 MIDDLEWARE = [
     "corsheaders.middleware.CorsMiddleware",
     "django.middleware.security.SecurityMiddleware",
+    # Before the session and the auth machinery: a request for the admin on the wrong
+    # hostname is refused without a session lookup or a user query (DECISIONS D112).
+    "apps.core.middleware.AdminHostnameMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
@@ -270,6 +273,21 @@ API_DOCS_PUBLIC = env.bool("API_DOCS_PUBLIC", default=True)
 #: check and by its login form — never at import, because `prod.py` overrides this
 #: *after* `base.py` has been read (DECISIONS D96).
 ADMIN_REQUIRES_OTP = env.bool("ADMIN_REQUIRES_OTP", default=False)
+
+#: The one hostname the admin answers on, and it answers at the *root* of it: in
+#: production `https://admin.champhub.fit/` is the admin, while `/admin*` on the API's
+#: hostname is refused here and in the reverse proxy both (DECISIONS D112). Empty —
+#: development, tests, any single-host deployment — means one hostname serves
+#: everything and the admin stays at `/admin/`.
+#:
+#: It must also be in `DJANGO_ALLOWED_HOSTS`, or Django rejects the request before
+#: this is ever read.
+ADMIN_HOSTNAME = env("ADMIN_HOSTNAME", default="")
+
+#: What that hostname resolves against: the admin at `/`, and no API (`config.urls_admin`).
+#: `ROOT_URLCONF` still mounts the admin at `/admin/` for every deployment that has one
+#: hostname, a developer's included.
+ADMIN_ROOT_URLCONF = "config.urls_admin"
 
 #: How the admin looks and what its sidebar lists (django-unfold, DECISIONS D96). One
 #: long literal, so it lives in its own module.

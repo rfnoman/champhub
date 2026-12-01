@@ -178,6 +178,7 @@ Claude prints the exact record table for the user to paste in. Rules:
 | Name | Type | Target | Proxy |
 |---|---|---|---|
 | `api` | A | droplet reserved IP | **Proxied** (orange) |
+| `admin` | A | droplet reserved IP | **Proxied** (orange) |
 | `@` | A / CNAME | value Vercel shows for `champhub.fit` | **DNS only** (grey) |
 | `www` | CNAME | value Vercel shows | **DNS only** |
 | `turf` | CNAME | value Vercel shows | **DNS only** |
@@ -186,13 +187,31 @@ Claude prints the exact record table for the user to paste in. Rules:
 
 Cloudflare settings:
 - **SSL/TLS → Full (strict).** Vercel records are DNS-only, so this only affects `api`.
-- **SSL/TLS → Origin Server → Create certificate** for `api.champhub.fit` (15 years).
-  The user saves cert + key to the droplet at `/opt/champhub/certs/` (step 4).
+- **SSL/TLS → Origin Server → Create certificate** (15 years), with **both**
+  `champhub.fit` and `*.champhub.fit` in the hostname list — Caddy serves `api` and
+  `admin` from the one certificate file, and one issued for `api.champhub.fit` alone
+  fails the handshake on `admin.champhub.fit` with an error that says nothing about
+  which hostname is missing. The user saves cert + key to the droplet at
+  `/opt/champhub/certs/` (step 4).
 - Leave "Rocket Loader" and HTML minification **off**. They break nothing on a JSON
   API but are noise.
 - The SSE notification stream sends a keepalive every 25 s
   (`notifications/stream.py:HEARTBEAT_SECONDS`), which is under Cloudflare's 100 s idle
   timeout. Keep it below 100 s.
+
+**`admin.champhub.fit` is the admin, at the root of it** (D112) — `https://admin.champhub.fit/`
+is the dashboard, `/login/` is the login page, and there is no `/admin/` on the end.
+Same droplet, same Django process as `api`; what differs is the front door. The
+hostname picks the URLconf (`ADMIN_HOSTNAME` →
+`apps.core.middleware.AdminHostnameMiddleware` → `config.urls_admin`), which mounts the
+admin at `/` and contains no API, so Caddy proxies that whole hostname and filters
+nothing. On `api.champhub.fit`, `/admin*` answers 404 — in Caddy and in Django both, so
+the API hostname players and owners reach does not carry a login form for every row in
+the database, and the rule survives an edit to the proxy's config.
+
+Worth doing at the edge once the admins are known: a Cloudflare WAF rule on
+`admin.champhub.fit` that allows only their addresses. It belongs there rather than in
+Caddy — the droplet only ever sees what Cloudflare already accepted.
 
 ---
 
@@ -299,6 +318,8 @@ hurting the live site, build in GitHub Actions and push to GHCR instead.
    Postgres 15+ refuses `CREATE TABLE` from the app user.
 5. [CLAUDE] `deploy/deploy.sh`, then check:
    - `curl https://api.champhub.fit/api/v1/health` returns 200 and reports DB, cache and workers
+   - `curl -o /dev/null -w '%{http_code}' https://admin.champhub.fit/login/` is 200,
+     and `https://api.champhub.fit/admin/login/` is 404 (D112)
    - `docker compose ps` all healthy, `docker compose logs beat` shows the schedule
    - The DO dashboard's pool view shows connections well under 18 during a test click-through
 6. [CLAUDE] Seed the sport catalogue only (whatever `seed_demo` splits out for
@@ -420,8 +441,9 @@ Run against production with `SSLCOMMERZ_SANDBOX=true` first:
 2. Open `turf.champhub.fit`. You are already signed in (shared session).
 3. Owner creates a turf with a photo. The photo URL is on the Spaces CDN.
 4. Upload an identity document. Fetching `…/private/…` directly from Spaces gives **403**.
-5. Platform admin (DEPLOYMENT.md §8), then register TOTP and log in to
-   `api.champhub.fit/admin/`.
+5. Platform admin (DEPLOYMENT.md §8), then register TOTP and log in at
+   `https://admin.champhub.fit/` — and check that `https://api.champhub.fit/admin/`
+   answers **404**, not a login form (D112).
 6. Approve the turf, book a slot as a player, confirm the hold expires via Celery (beat
    + worker alive).
 7. Sandbox payment end to end, IPN received.

@@ -37,6 +37,7 @@ CONTROLLED = [
     "POSTGRES_CONN_MAX_AGE",
     "POSTGRES_BEHIND_PGBOUNCER",
     "DRF_NUM_PROXIES",
+    "ADMIN_HOSTNAME",
     "SMTP_HOST",
     "SMTP_PORT",
     "SMTP_USERNAME",
@@ -63,6 +64,8 @@ def load_prod_settings(**overrides: str) -> dict:
         "'num_proxies': s.REST_FRAMEWORK.get('NUM_PROXIES'), "
         "'redirect_exempt': s.SECURE_REDIRECT_EXEMPT, "
         "'ssl_redirect': s.SECURE_SSL_REDIRECT, "
+        "'admin_hostname': s.ADMIN_HOSTNAME, "
+        "'allowed_hosts': s.ALLOWED_HOSTS, "
         "}))"
     )
     result = subprocess.run(
@@ -215,3 +218,23 @@ class TestHealthCheckReachesTheApp:
 
         patterns = [re.compile(p) for p in load_prod_settings()["redirect_exempt"]]
         assert any(p.search(path) for p in patterns) is exempt
+
+
+class TestAdminHostname:
+    """The admin's own front door (DECISIONS D112)."""
+
+    def test_unset_leaves_the_admin_wherever_the_api_is(self):
+        # A deployment on one hostname is still a deployment, and this must not be a
+        # variable somebody has to discover to make the admin reachable at all.
+        assert load_prod_settings()["admin_hostname"] == ""
+
+    def test_it_comes_from_the_environment(self):
+        loaded = load_prod_settings(
+            ADMIN_HOSTNAME="admin.champhub.fit",
+            DJANGO_ALLOWED_HOSTS="api.champhub.fit,admin.champhub.fit",
+        )
+        assert loaded["admin_hostname"] == "admin.champhub.fit"
+        # And it has to be served: `get_host()` rejects a host that is not in this list
+        # before the middleware gets a chance to compare it, so the two settings are
+        # only ever right together.
+        assert loaded["admin_hostname"] in loaded["allowed_hosts"]

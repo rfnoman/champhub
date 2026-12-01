@@ -1,10 +1,15 @@
 # TLS terminator and the only container with public ports (Phase 13 step 4).
 #
-# Cloudflare proxies api.champhub.fit, so every request arrives from a Cloudflare
-# address over an origin certificate Cloudflare issued (SSL/TLS mode Full (strict)).
-# That certificate is valid for 15 years and is not a public one: only Cloudflare
-# accepts it, which is the point — a request that reaches this box without going
-# through Cloudflare cannot complete a handshake.
+# Cloudflare proxies api.champhub.fit and admin.champhub.fit, so every request arrives
+# from a Cloudflare address over an origin certificate Cloudflare issued (SSL/TLS mode
+# Full (strict)). That certificate is valid for 15 years and is not a public one: only
+# Cloudflare accepts it, which is the point — a request that reaches this box without
+# going through Cloudflare cannot complete a handshake.
+#
+# **The certificate must name both hostnames.** Cloudflare's origin certificate form
+# takes a list, and `champhub.fit, *.champhub.fit` covers whatever comes next; a
+# certificate issued for `api.champhub.fit` alone fails the handshake on the admin
+# hostname, and the error a browser shows for that does not mention Caddy at all.
 {
 	# Who may speak for the client. Without this, `client_ip` is the direct peer —
 	# Cloudflare — and anyone could set CF-Connecting-IP to anything they liked.
@@ -18,15 +23,21 @@
 	email ops@champhub.fit
 }
 
-api.champhub.fit {
+# One origin certificate for both hostnames (see above).
+(origin_tls) {
 	tls /certs/origin.pem /certs/origin.key
-	encode gzip
+}
 
+(access_log) {
 	log {
 		output stdout
 		format json
 	}
+}
 
+# Everything that goes to gunicorn goes through here, so the two hostnames cannot drift
+# apart on the headers — and these headers are load-bearing, not decoration.
+(to_api) {
 	reverse_proxy api:8000 {
 		# The notification stream is a long-lived response (D54). Buffering it would
 		# hold every event until the buffer filled, which is never.
@@ -37,6 +48,49 @@ api.champhub.fit {
 		# address there — one throttle bucket for the whole country (step 0.2).
 		header_up X-Forwarded-For {http.request.client_ip}
 	}
+}
+
+api.champhub.fit {
+	import origin_tls
+	encode gzip
+	import access_log
+
+	# The admin is served on admin.champhub.fit and nowhere else (DECISIONS D112).
+	# 404 rather than a redirect: an open redirect to a login form is not a courtesy,
+	# and the hostname players and owners reach should not advertise the admin at all.
+	# Django refuses it here too (`apps.core.middleware.AdminHostnameMiddleware`), so
+	# the rule survives an edit to this file.
+	handle /admin* {
+		respond 404
+	}
+
+	handle {
+		import to_api
+	}
+}
+
+# The admin's own hostname, and the admin is the *root* of it: `/` is the dashboard,
+# `/login/` is the login page. Same container, same Django, a different front door.
+#
+# Everything is proxied and nothing is filtered here, which looks laxer than it is:
+# Django resolves this hostname against `config.urls_admin`, a URLconf that contains
+# the admin and no API at all (`ADMIN_HOSTNAME`, DECISIONS D112). A path allowlist in
+# this file would be a second, weaker copy of that — and it would have to guess, since
+# every admin page below the root is named after a model.
+#
+# A Cloudflare WAF rule restricting this hostname to known addresses is the obvious
+# next lock, and it belongs at the edge rather than here: this box only ever sees
+# requests Cloudflare has already accepted.
+admin.champhub.fit {
+	import origin_tls
+	encode gzip
+	import access_log
+
+	# No `/admin*` → `/*` redirect for old links, on purpose: with the admin at the
+	# root, `/admin/` is itself an admin path — the app index for
+	# `django.contrib.admin`'s own models — and a redirect would break it the day
+	# `LogEntry` is registered.
+	import to_api
 }
 
 # Port 80 on the origin. Cloudflare has "Always Use HTTPS" on, so a browser's plain

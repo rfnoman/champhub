@@ -163,6 +163,18 @@ Sign in through the app first so the account exists. Then register a TOTP device
 Django admin under **TOTP devices** — `/admin/` refuses a password-only login in
 production (DECISIONS D64), and the first login after that will not work without one.
 
+**The admin is `https://admin.champhub.fit/`, and only there — no `/admin/` on the
+end.** It is its own hostname on the same droplet and the same Django process, and that
+hostname resolves against `config.urls_admin`, which mounts the admin at the root and
+contains no API at all; `/admin*` on the API's hostname answers 404, in Caddy and in
+Django both (DECISIONS D112). `/admin/` still works where there is one hostname — a
+developer's `localhost:8000/admin/`.
+
+Two things have to be true for that URL to resolve: a proxied Cloudflare A record for
+`admin` pointing at the droplet, and an origin certificate that names `*.champhub.fit`
+as well as the apex — `deploy/Caddyfile` serves both hostnames from the one certificate
+file.
+
 ## Staging
 
 The same spec with `name: champhub-staging`, a development-tier database, and

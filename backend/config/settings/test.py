@@ -17,6 +17,11 @@ ALLOWED_HOSTS = ["*", "testserver"]
 # rather than exempting them (Phase 11 step 4).
 API_DOCS_PUBLIC = False
 
+# Hermetic regardless of what the developer's own .env says: with a hostname set, the
+# admin would 404 for every test that signs in to it (D112). The tests that care set it
+# themselves.
+ADMIN_HOSTNAME = ""
+
 PASSWORD_HASHERS = ["django.contrib.auth.hashers.MD5PasswordHasher"]
 
 # Local-memory cache: the JWKS cache must not leak between tests or need Redis.
