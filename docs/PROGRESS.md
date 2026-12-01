@@ -2644,6 +2644,34 @@ own models — and the redirect would break `/admin/logentry/` the day somebody 
   the edge, not in Caddy, and it is only possible now that the admin is a hostname of
   its own.
 
+### What D112 actually did to production, and what it did not (2026-12-01)
+
+Shipped in `356a34a` and deployed in run 46630317253. The backend half is live. **The
+Caddy half is not, and nothing said so** — worth writing down before somebody reads the
+section above and believes the proxy is serving what the repo says.
+
+`deploy/compose.yml` mounts the config as `./Caddyfile:/etc/caddy/Caddyfile:ro`. Changing
+the *contents* of a bind-mounted file is not a change to the mount **spec**, so
+`docker compose up -d` leaves the container alone — the deploy log says
+`Container champhub-caddy-1  Running` beside `Recreated` for api, worker and beat — and
+Caddy does not watch the file. `deploy/deploy.sh` has no reload step, so the new
+Caddyfile is sitting on the droplet unread.
+
+The effect is the safe one, by luck rather than design: `/admin/login/` still answers 200
+on `api.champhub.fit`, because neither gate is actually closed — Caddy is running the old
+config, and Django's `AdminHostnameMiddleware` is a no-op while `ADMIN_HOSTNAME` is unset
+in `deploy/.env.prod`. There is no admin outage, and there is also no admin hostname.
+
+**Deliberately not fixed here.** The one-line fix is a reload after the roll:
+
+    docker compose -f deploy/compose.yml exec -T caddy \
+        caddy reload --config /etc/caddy/Caddyfile --adapter caddyfile
+
+Adding it today would take the production admin dark the moment anybody deploys, because
+`admin.champhub.fit` has no DNS record and the origin certificate still names
+`api.champhub.fit` alone. So it belongs in the same change as those two, not before them.
+Phase 13 step 2 is where that is written down; this is the third item on that list.
+
 ## tasks.md — female-only bookings, and the peer metrics pinned open (2026-12-01)
 
 Not a phase: two asks from `tasks.md`, built as `done.md` batch 5. Decisions **D113**
