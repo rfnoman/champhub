@@ -12,12 +12,13 @@ export const metadata = { title: "Match board · ChampHub" };
 
 export default async function PlayPage() {
   const api = await getServerApiClient();
-  const [board, sports, mine, invites, availability] = await Promise.all([
+  const [board, sports, mine, invites, availability, me] = await Promise.all([
     api.GET("/api/v1/matches/board"),
     api.GET("/api/v1/sports"),
     api.GET("/api/v1/matches/mine"),
     api.GET("/api/v1/me/invites"),
     api.GET("/api/v1/me/availability"),
+    api.GET("/api/v1/me/profile"),
   ]);
 
   const t = await getTranslations("board");
@@ -90,7 +91,11 @@ export default async function PlayPage() {
         </section>
       )}
 
-      <MatchBoard initialMatches={board.data ?? []} sports={sports.data ?? []} />
+      <MatchBoard
+        initialMatches={board.data ?? []}
+        sports={sports.data ?? []}
+        canSeeWomenOnly={me.data?.gender === "female"}
+      />
     </div>
   );
 }

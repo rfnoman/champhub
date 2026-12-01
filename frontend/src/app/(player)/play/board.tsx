@@ -30,9 +30,16 @@ function dhakaDate(offsetDays = 0): string {
 export function MatchBoard({
   initialMatches,
   sports,
+  canSeeWomenOnly,
 }: {
   initialMatches: MatchSummary[];
   sports: Sport[];
+  /**
+   * Whether female-only matches are on this reader's board at all (DECISIONS D113).
+   * They are filtered server-side, so this only decides whether the *filter* is worth
+   * showing — a toggle that can never change the results is worse than no toggle.
+   */
+  canSeeWomenOnly: boolean;
 }) {
   const t = useTranslations("board");
   const api = useApiClient();
@@ -45,6 +52,7 @@ export function MatchBoard({
   const [neededMin, setNeededMin] = useState("");
   const [ratingMin, setRatingMin] = useState("");
   const [ratingMax, setRatingMax] = useState("");
+  const [womenOnly, setWomenOnly] = useState(false);
   const [near, setNear] = useState<{ lat: number; lng: number } | null>(null);
   const [locating, setLocating] = useState(false);
   const [loaded, setLoaded] = useState<{ key: string; matches: MatchSummary[] }>({
@@ -62,8 +70,9 @@ export function MatchBoard({
       ...(ratingMin ? { rating_min: Number(ratingMin) } : {}),
       ...(ratingMax ? { rating_max: Number(ratingMax) } : {}),
       ...(near ? { near: `${near.lat},${near.lng}` } : {}),
+      ...(womenOnly ? { women_only: true } : {}),
     }),
-    [sport, date, timeFrom, timeTo, neededMin, ratingMin, ratingMax, near],
+    [sport, date, timeFrom, timeTo, neededMin, ratingMin, ratingMax, near, womenOnly],
   );
 
   const key = JSON.stringify(query);
@@ -98,7 +107,7 @@ export function MatchBoard({
 
   const markers = useMemo<MapMarker[]>(() => [], []);
   const hasFilters = Boolean(
-    sport || date || timeFrom || timeTo || neededMin || ratingMin || ratingMax || near,
+    sport || date || timeFrom || timeTo || neededMin || ratingMin || ratingMax || near || womenOnly,
   );
 
   return (
@@ -227,6 +236,18 @@ export function MatchBoard({
               className="w-24"
             />
           </div>
+          {canSeeWomenOnly && (
+            <Button
+              type="button"
+              size="sm"
+              className="self-end"
+              variant={womenOnly ? "default" : "outline"}
+              aria-pressed={womenOnly}
+              onClick={() => setWomenOnly((on) => !on)}
+            >
+              {t("womenOnly")}
+            </Button>
+          )}
           {hasFilters && (
             <Button
               type="button"
@@ -241,6 +262,7 @@ export function MatchBoard({
                 setRatingMin("");
                 setRatingMax("");
                 setNear(null);
+                setWomenOnly(false);
               }}
             >
               {t("clearFilters")}

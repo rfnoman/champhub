@@ -114,6 +114,7 @@ class BookingViewSet(mixins.RetrieveModelMixin, viewsets.GenericViewSet):
                 sport_format=sport_format,
                 mode=data.get("mode") or "individual",
                 visibility=data.get("visibility") or "public",
+                women_only=data.get("women_only") or False,
                 notes=data.get("notes", ""),
             )
         except SlotTakenError as exc:
@@ -339,6 +340,7 @@ class WalkInBookingView(APIView):
                 sport_format=sport_format,
                 mode=data.get("mode") or "individual",
                 visibility="private",
+                women_only=data.get("women_only") or False,
                 notes=data.get("notes", ""),
                 booked_for_name=name,
                 booked_for_phone=phone,

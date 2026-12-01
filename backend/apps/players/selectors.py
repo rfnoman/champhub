@@ -89,3 +89,18 @@ def player_sport_cards(profile: PlayerProfile) -> list[dict]:
 def discoverable_profiles() -> QuerySet[PlayerProfile]:
     """Players who agreed to appear in search (Phase 06 builds the search on top)."""
     return profile_queryset().filter(discoverable=True, onboarding_completed=True)
+
+
+def is_female_player(user) -> bool:
+    """Whether this account may take part in a female-only match (DECISIONS D113).
+
+    Strictly ``gender == female``, so a profile that has not answered the question — the
+    default, since the field is optional — does not qualify. That locks out a woman who
+    skipped it until she goes and answers, which is the right way round: the point of a
+    female-only booking is that everybody on the roster is known to be a woman, and a
+    blank field is not knowledge. The settings page says so when the booking is refused.
+    """
+    if not user or not getattr(user, "is_authenticated", False):
+        return False
+    profile = getattr(user, "player_profile", None)
+    return bool(profile and profile.gender == PlayerProfile.Gender.FEMALE)

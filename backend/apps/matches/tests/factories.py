@@ -49,6 +49,7 @@ def make_match(
     sport: str = "football",
     fmt: str = "5v5",
     max_players: int | None = None,
+    women_only: bool = False,
 ) -> Match:
     """A booking and therefore a match, through the real services.
 
@@ -67,6 +68,7 @@ def make_match(
         sport_format=sport_format,
         mode=BookingMode.GROUP if squad else BookingMode.INDIVIDUAL,
         visibility=visibility,
+        women_only=women_only,
         squad=squad,
     )
     return Match.objects.select_related("booking", "squad").get(booking=booking)

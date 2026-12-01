@@ -23,6 +23,7 @@ from apps.bookings.models import ACTIVE_BOOKING_STATUSES, BookingMode, BookingVi
 from apps.core.utils import now
 from apps.notifications.models import NotificationKind
 from apps.notifications.services import notify, notify_many
+from apps.players.selectors import is_female_player
 
 from .models import (
     JoinRequest,
@@ -277,6 +278,10 @@ def _seed_squad_roster(*, match: Match, squad: Squad, skip) -> None:
         membership.player
         for membership in active_squad_members(squad)
         if membership.player_id != skip.id
+        # A squad is rarely all women, and a female-only booking made in its name must
+        # not put the rest of it on the roster. They are left off quietly: a squad
+        # member is not asking to join, so there is nothing here to refuse (D113).
+        and may_play_in(match=match, user=membership.player)
     ]
     room = match.capacity - match.players.count()
     added = []
@@ -352,6 +357,12 @@ def can_view_match(*, match: Match, user) -> bool:
     """A player may always see a match they are in, or one on the board."""
     if is_on_roster(match=match, user=user) or is_organiser(match=match, user=user):
         return True
+    # A female-only match is off the board for everybody else (D113), and a link to one
+    # has to answer the same way — otherwise the one place it is hidden is the one place
+    # nobody needed it hidden, and a pasted URL still carries the turf, the hour and the
+    # names of the women who will be there.
+    if not may_play_in(match=match, user=user):
+        return False
     if match.visibility == MatchVisibility.BOARD:
         return True
     if match.visibility == MatchVisibility.SQUAD and match.squad_id:
@@ -376,6 +387,8 @@ def can_request_to_join(*, match: Match, user) -> tuple[bool, str]:
         return False, "This match has already started."
     if is_on_roster(match=match, user=user):
         return False, "You are already playing."
+    if not may_play_in(match=match, user=user):
+        return False, WOMEN_ONLY_REFUSAL
     if match.is_full:
         return False, "This match is full."
     if match.join_requests.filter(player=user, status=JoinRequest.Status.PENDING).exists():
@@ -383,6 +396,21 @@ def can_request_to_join(*, match: Match, user) -> tuple[bool, str]:
     if _has_clashing_match(user=user, match=match):
         return False, "You are already playing elsewhere at that time."
     return True, ""
+
+
+#: What a player is told when a female-only match is not theirs to join (D113). One
+#: string for every door — the board, a request, an invitation — so the refusal reads the
+#: same wherever it is met.
+WOMEN_ONLY_REFUSAL = "This match is for female players only."
+
+
+def may_play_in(*, match: Match, user) -> bool:
+    """Whether this account is eligible for this match's roster (DECISIONS D113).
+
+    The one question every door asks. Ordinary matches admit anybody; a female-only one
+    admits only a profile that says female, and says so rather than hiding the button.
+    """
+    return not match.women_only or is_female_player(user)
 
 
 def _has_clashing_match(*, user, match: Match) -> bool:
@@ -420,6 +448,11 @@ def add_player(*, match: Match, player, source: str) -> MatchPlayer:
         raise ValidationError({"match": "This match is no longer open."})
     if locked.players.filter(player=player).exists():
         raise ValidationError({"player": "They are already on the roster."})
+    # Last door before the roster, and the one that matters: every other check lives on
+    # a path somebody could add tomorrow, but nobody gets on a roster except through
+    # here (DECISIONS D113).
+    if not may_play_in(match=locked, user=player):
+        raise ValidationError({"player": WOMEN_ONLY_REFUSAL})
     if locked.players.count() >= locked.capacity:
         raise ValidationError({"match": "This match is full."})
 
@@ -579,6 +612,10 @@ def invite_player(*, match: Match, invited_by, player, message: str = "") -> Mat
         raise ValidationError({"match": "You cannot invite players to this match."})
     if is_on_roster(match=match, user=player):
         raise ValidationError({"player": "They are already playing."})
+    if not may_play_in(match=match, user=player):
+        # Refused here and not only at `add_player`, so the organiser learns it now
+        # rather than after the invitation has been sent and accepted (D113).
+        raise ValidationError({"player": WOMEN_ONLY_REFUSAL})
     if match.is_full:
         raise ValidationError({"match": "This match is full."})
     if match.invites.filter(

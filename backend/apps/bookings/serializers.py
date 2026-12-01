@@ -81,6 +81,9 @@ class BookingSerializer(serializers.ModelSerializer):
             "match_unit_count",
             "mode",
             "visibility",
+            # Female players only (DECISIONS D113). On the booking rather than derived,
+            # because it is a choice the booker made and not a fact about the slot.
+            "women_only",
             "status",
             "status_label",
             "expires_at",
@@ -128,6 +131,14 @@ class BookingCreateSerializer(serializers.Serializer):
     )
     visibility = serializers.ChoiceField(
         choices=BookingVisibility.choices, default=BookingVisibility.PUBLIC, required=False
+    )
+    women_only = serializers.BooleanField(
+        default=False,
+        required=False,
+        help_text=(
+            "Female players only (DECISIONS D113). Refused unless the booker's profile "
+            "gender is female; at the counter, a guest booking may set it."
+        ),
     )
     notes = serializers.CharField(max_length=500, required=False, allow_blank=True)
 

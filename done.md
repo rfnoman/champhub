@@ -334,3 +334,13 @@ running dev server (`reuseExistingServer: !CI`), so a dev server left up means t
 silently tests `next dev` and reports failures the config exists to avoid — and Clerk's
 secret has to be exported into the shell or 115 authenticated specs skip without saying
 much about it.
+
+---
+
+## Batch 5 — 2026-12-01 — verified and cleared
+
+Female-only bookings (**D113**) and the peer-given metrics pinned open to every
+signed-in player (**D114**). Both were driven end to end in Chrome against the running
+stack and the write-up moved to `docs/PROGRESS.md` — "tasks.md — female-only bookings,
+and the peer metrics pinned open (2026-12-01)", which carries what was built, the
+deviations, how it was verified and the follow-ups.

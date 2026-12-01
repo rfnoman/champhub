@@ -18,7 +18,7 @@ class BookingEventInline(TabularInline):
 @admin.register(Booking)
 class BookingAdmin(ModelAdmin):
     list_display = ("ground", "player_name", "starts_at", "status", "price", "created_at")
-    list_filter = ("status", "mode", "visibility", "ground__turf")
+    list_filter = ("status", "mode", "visibility", "women_only", "ground__turf")
     search_fields = ("booked_by__email", "booked_for_name", "booked_for_phone", "id")
     autocomplete_fields = ("ground", "booked_by", "sport", "sport_format")
     # Status moves only through apps.bookings.services, never by hand.

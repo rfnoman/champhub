@@ -66,6 +66,9 @@ export default async function MatchPage({ params }: { params: Promise<{ matchId:
               {data.needed > 0 ? t("needed", { count: data.needed }) : t("full")}
             </Badge>
             <Badge variant="outline">{t(`visibility.${data.visibility}`)}</Badge>
+            {/* Said on the match itself as well as on the board card, because the link
+                in a group chat lands here and not there (DECISIONS D113). */}
+            {data.women_only && <Badge variant="brand">{t("womenOnly")}</Badge>}
             {data.squad && (
               <Link href={`/squads/${data.squad.slug}`}>
                 <Badge variant="secondary">{data.squad.name}</Badge>

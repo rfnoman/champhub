@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Money } from "@/components/ui/money";
+import { Switch } from "@/components/ui/switch";
 import { SlotGrid } from "@/components/turf/slot-grid";
 import { formatWhen } from "@/i18n/formats";
 import { approxDuration, matchUnitLabel } from "@/lib/match-terms";
@@ -39,11 +40,14 @@ export function BookingPanel({
   horizonDays,
   cancellationFreeHours,
   squads,
+  canBookWomenOnly,
 }: {
   grounds: Ground[];
   horizonDays: number;
   cancellationFreeHours: number;
   squads: SquadSummary[];
+  /** Whether this player's profile says female — the only one who may set it (D113). */
+  canBookWomenOnly: boolean;
 }) {
   const t = useTranslations("turfs");
   const c = useTranslations("common");
@@ -62,6 +66,7 @@ export function BookingPanel({
   const [mode, setMode] = useState<"individual" | "group">("individual");
   const [squadId, setSquadId] = useState(squads[0]?.id ?? "");
   const [visibility, setVisibility] = useState<"public" | "private">("public");
+  const [womenOnly, setWomenOnly] = useState(false);
   const [notes, setNotes] = useState("");
   const [booking, setBooking] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -129,6 +134,7 @@ export function BookingPanel({
         // A group booking's visibility comes from the squad's open/closed flag
         // (DOMAIN §6), so sending one here would be ignored.
         ...(mode === "group" ? { squad_id: squadId } : { visibility }),
+        women_only: canBookWomenOnly && womenOnly,
         notes,
       } as never,
     });
@@ -318,6 +324,25 @@ export function BookingPanel({
                 ))}
               </div>
               <p className="text-muted-foreground text-xs">{t(`visibilityHint_${visibility}`)}</p>
+            </div>
+          )}
+
+          {/* Female players only (DECISIONS D113). Offered to a female profile and to
+              nobody else, because for everybody else it is a setting they can read
+              about and never use. A squad booking can carry it too: the members who
+              are not eligible are simply left off the roster. */}
+          {canBookWomenOnly && (
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <Label htmlFor="women-only">{t("womenOnly")}</Label>
+                <p className="text-muted-foreground mt-1 text-xs">{t("womenOnlyHint")}</p>
+              </div>
+              <Switch
+                id="women-only"
+                data-testid="women-only"
+                checked={womenOnly}
+                onCheckedChange={setWomenOnly}
+              />
             </div>
           )}
 

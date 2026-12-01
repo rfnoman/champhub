@@ -45,6 +45,10 @@ export function SettingsForm({
   const [status, setStatus] = useState<Status>("idle");
   const [displayName, setDisplayName] = useState(profile.display_name ?? "");
   const [area, setArea] = useState(profile.area ?? "");
+  // Asked here rather than only at onboarding, because it is what a female-only
+  // booking is checked against and a player who skipped it needs somewhere to answer
+  // (DECISIONS D113).
+  const [gender, setGender] = useState(profile.gender ?? "");
   const [bio, setBio] = useState(profile.bio ?? "");
   const [weightKg, setWeightKg] = useState(profile.weight_kg ?? "");
   const [discoverable, setDiscoverable] = useState(profile.discoverable ?? true);
@@ -65,6 +69,7 @@ export function SettingsForm({
       body: {
         display_name: displayName,
         area,
+        gender,
         bio,
         weight_kg: weightKg === "" ? null : weightKg,
         discoverable,
@@ -112,6 +117,23 @@ export function SettingsForm({
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="area">{t("area")}</Label>
             <Input id="area" value={area} onChange={(event) => setArea(event.target.value)} />
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="gender">{t("gender")}</Label>
+            <select
+              id="gender"
+              value={gender}
+              onChange={(event) => setGender(event.target.value as typeof gender)}
+              className="border-input bg-background h-9 rounded-lg border px-2 text-sm"
+            >
+              <option value="">{t("genderUnset")}</option>
+              {(["female", "male", "other", "undisclosed"] as const).map((option) => (
+                <option key={option} value={option}>
+                  {t(`gender_${option}`)}
+                </option>
+              ))}
+            </select>
+            <p className="text-muted-foreground text-xs">{t("genderHint")}</p>
           </div>
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="weightKg">{t("weight")}</Label>

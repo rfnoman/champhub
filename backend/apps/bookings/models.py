@@ -145,6 +145,15 @@ class Booking(BaseModel):
         default=BookingVisibility.PUBLIC,
         help_text="DECISIONS D2: the booker chooses. Public bookings reach the match board.",
     )
+    women_only = models.BooleanField(
+        _("female players only"),
+        default=False,
+        help_text=(
+            "DECISIONS D113: only players whose profile gender is female may join or be "
+            "invited, and the match is hidden from everybody else. Settable only by a "
+            "female booker."
+        ),
+    )
 
     status = models.CharField(
         _("status"),

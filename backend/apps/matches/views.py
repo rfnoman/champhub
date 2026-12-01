@@ -113,6 +113,17 @@ def _parse_time(raw: str | None) -> time_type | None:
         raise DjangoValidationError({"time": "Use HH:MM."}) from exc
 
 
+def _parse_bool(raw: str | None) -> bool | None:
+    """A tri-state query flag: absent means "do not filter on it"."""
+    if raw is None or raw == "":
+        return None
+    if raw.lower() in {"true", "1", "yes"}:
+        return True
+    if raw.lower() in {"false", "0", "no"}:
+        return False
+    raise DjangoValidationError({"women_only": "Use true or false."})
+
+
 def _parse_point(raw: str | None) -> tuple[float, float] | None:
     """``near=lat,lng`` into PostGIS ``(lng, lat)`` — same convention as Phase 02."""
     if not raw:
@@ -162,6 +173,15 @@ class MatchViewSet(mixins.RetrieveModelMixin, viewsets.GenericViewSet):
             OpenApiParameter("needed_min", int, description="At least this many spots left."),
             OpenApiParameter("rating_min", int),
             OpenApiParameter("rating_max", int),
+            OpenApiParameter(
+                "women_only",
+                bool,
+                description=(
+                    "Female-only matches only when true, everything but them when false. "
+                    "Ignored for a reader who is not eligible for one — those are never "
+                    "on their board at all (DECISIONS D113)."
+                ),
+            ),
         ],
         responses={200: MatchSummarySerializer(many=True)},
     )
@@ -181,6 +201,7 @@ class MatchViewSet(mixins.RetrieveModelMixin, viewsets.GenericViewSet):
                 needed_min=int(params["needed_min"]) if params.get("needed_min") else None,
                 rating_min=int(params["rating_min"]) if params.get("rating_min") else None,
                 rating_max=int(params["rating_max"]) if params.get("rating_max") else None,
+                women_only=_parse_bool(params.get("women_only")),
             )
         except DjangoValidationError as exc:
             return _drf_error(exc)

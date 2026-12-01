@@ -101,6 +101,7 @@ def board_matches(
     needed_min: int | None = None,
     rating_min: int | None = None,
     rating_max: int | None = None,
+    women_only: bool | None = None,
 ) -> QuerySet[Match]:
     """Open matches a player can ask to join (DOMAIN §6 match board).
 
@@ -121,6 +122,18 @@ def board_matches(
 
     if user and user.is_authenticated:
         queryset = queryset.exclude(players__player=user)
+
+    # A female-only match is advertised only to the players who could join it
+    # (DECISIONS D113). Not a courtesy: the card carries the turf, the hour and how many
+    # are already coming, and showing that to the whole board is the thing the setting
+    # exists to prevent. Done in SQL rather than by filtering the page in Python, or the
+    # pagination would be wrong by however many were dropped.
+    from apps.players.selectors import is_female_player
+
+    if not is_female_player(user):
+        queryset = queryset.filter(booking__women_only=False)
+    elif women_only is not None:
+        queryset = queryset.filter(booking__women_only=women_only)
 
     if sport:
         queryset = queryset.filter(sport__slug=sport)
@@ -227,19 +240,28 @@ def visible_matches(user) -> QuerySet[Match]:
         player=user, status=SquadMembership.Status.ACTIVE
     ).values_list("squad_id", flat=True)
 
-    return _with_related(
-        Match.objects.filter(
-            Q(players__player=user)
-            | Q(booking__booked_by=user)
-            | Q(squad__leader=user)
-            | Q(visibility=MatchVisibility.BOARD)
-            | Q(visibility=MatchVisibility.SQUAD, squad_id__in=squad_ids)
-            | Q(
-                invites__invited_player=user,
-                invites__status=MatchInvite.Status.LEADER_APPROVED,
-            )
+    mine = (
+        Q(players__player=user)
+        | Q(booking__booked_by=user)
+        | Q(squad__leader=user)
+        | Q(
+            invites__invited_player=user,
+            invites__status=MatchInvite.Status.LEADER_APPROVED,
         )
-    ).distinct()
+    )
+    theirs = Q(visibility=MatchVisibility.BOARD) | Q(
+        visibility=MatchVisibility.SQUAD, squad_id__in=squad_ids
+    )
+    # A female-only match reaches an ineligible reader as a 404 rather than a 403, which
+    # is the same answer a private match already gives an outsider (D113). It is in the
+    # queryset only through `mine` — she booked it, she is on it, she was invited —
+    # because somebody who organised one must still be able to open it.
+    from apps.players.selectors import is_female_player
+
+    if not is_female_player(user):
+        theirs &= Q(booking__women_only=False)
+
+    return _with_related(Match.objects.filter(mine | theirs)).distinct()
 
 
 def pending_requests_for(match: Match) -> QuerySet[JoinRequest]:

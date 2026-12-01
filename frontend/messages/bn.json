@@ -253,7 +253,14 @@
     "save": "পরিবর্তন সংরক্ষণ",
     "saving": "সংরক্ষণ হচ্ছে…",
     "saved": "সংরক্ষিত।",
-    "saveFailed": "সংরক্ষণ করা গেল না। আবার চেষ্টা করুন।"
+    "saveFailed": "সংরক্ষণ করা গেল না। আবার চেষ্টা করুন।",
+    "gender": "লিঙ্গ",
+    "genderUnset": "এখনই বলতে চাই না",
+    "gender_female": "মহিলা",
+    "gender_male": "পুরুষ",
+    "gender_other": "অন্য",
+    "gender_undisclosed": "বলতে চাই না",
+    "genderHint": "শুধু মহিলাদের জন্য বুকিং দিতে ব্যবহার হয়। বুক বা যোগ দিতে মহিলা বেছে নিন।"
   },
   "username": {
     "heading": "ইউজারনেম",
@@ -423,7 +430,9 @@
     "gettingThere": "কেমন যাবেন",
     "directions": "পথনির্দেশ",
     "directionsHint": "গুগল ম্যাপসে রুট আগে থেকেই দেওয়া অবস্থায় খুলবে।",
-    "viewOnGoogleMaps": "গুগল ম্যাপসে দেখুন"
+    "viewOnGoogleMaps": "গুগল ম্যাপসে দেখুন",
+    "womenOnly": "শুধু মহিলা খেলোয়াড়",
+    "womenOnlyHint": "যাদের প্রোফাইলে মহিলা লেখা আছে শুধু তারাই যোগ দিতে বা আমন্ত্রণ পেতে পারে, আর ম্যাচটি অন্য কারও বোর্ডে দেখা যাবে না।"
   },
   "adminTurfs": {
     "heading": "টার্ফ",
@@ -554,7 +563,8 @@
     "myMatches": "আপনার ম্যাচ",
     "invitations": "আমন্ত্রণ",
     "invitedBy": "আমন্ত্রণ জানিয়েছেন {name}",
-    "findPlayers": "খেলোয়াড় খুঁজুন"
+    "findPlayers": "খেলোয়াড় খুঁজুন",
+    "womenOnly": "শুধু মহিলা"
   },
   "matchPage": {
     "needed": "{count, plural, one {আরও # জন দরকার} other {আরও # জন দরকার}}",
@@ -603,7 +613,8 @@
     },
     "scorecard": "স্কোরকার্ড",
     "inviteByHandle": "ইউজারনেম",
-    "handlePlaceholder": "rafiq_hasan"
+    "handlePlaceholder": "rafiq_hasan",
+    "womenOnly": "শুধু মহিলা"
   },
   "squads": {
     "heading": "আমার স্কোয়াড",

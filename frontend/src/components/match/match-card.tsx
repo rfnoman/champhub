@@ -81,6 +81,9 @@ export function MatchCard({ match }: { match: MatchSummary }) {
             {t("needed", { count: match.needed })}
           </Badge>
           {match.squad && <Badge variant="secondary">{match.squad.name}</Badge>}
+          {/* Every card that reaches a reader is one they may join, so this says what
+              kind of evening it is rather than warning them off (DECISIONS D113). */}
+          {match.women_only && <Badge variant="brand">{t("womenOnly")}</Badge>}
         </div>
         <div className="flex items-center gap-3 text-xs">
           {match.average_rating != null ? (

@@ -2534,6 +2534,76 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/me/match-reviews": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Matches waiting for my review
+         * @description The surveys this player has been asked for and has not yet answered or closed
+         *     (DECISIONS D111).
+         *
+         *     One request on behalf of the pop-up, carrying the roster with it: a prompt is
+         *     useless without the names it is asking about, and a client that had to fetch a match
+         *     per prompt would show an empty sheet while it did.
+         */
+        get: operations["my_match_reviews"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/matches/{match_id}/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The review sheet for a match
+         * @description One match's review sheet (DECISIONS D111).
+         *
+         *     Where the notification lands, and what the pop-up and the scorecard both render. It
+         *     answers for a match with no scorecard at all, which is the point: whether somebody
+         *     turned up on time is a fact about the evening, not about whether anybody got round
+         *     to entering a score.
+         */
+        get: operations["match_review"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/matches/{match_id}/review/dismiss": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Close the review prompt for a match
+         * @description Not this time. The pop-up does not come back for this match (DECISIONS D111).
+         */
+        post: operations["match_review_dismiss"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/public/matches/{match_id}/scorecard": {
         parameters: {
             query?: never;
@@ -2788,6 +2858,33 @@ export interface paths {
          *     rating history and their fair-play record all sit behind the same door.
          */
         get: operations["player_tags"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/players/{player_id}/peer-metrics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A player's peer-given metrics
+         * @description What other players said about this one (DECISIONS D111).
+         *
+         *     The general metrics: how they played, whether they turned up on time, what they were
+         *     like to be around, and how many people would play with them again. Read-only by
+         *     construction — there is no endpoint that lets anybody write their own, which is the
+         *     whole point of them.
+         *
+         *     Signed in, like every other part of a profile.
+         */
+        get: operations["player_peer_metrics"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3961,7 +4058,7 @@ export interface components {
         AccountClaim: {
             /** Format: uuid */
             readonly id: string;
-            readonly status: components["schemas"]["Status99fEnum"];
+            readonly status: components["schemas"]["AccountClaimStatusEnum"];
             readonly status_label: string;
             /** @description Anything the person wants the reviewer to know. */
             readonly message: string;
@@ -3974,6 +4071,14 @@ export interface components {
             /** Format: date-time */
             readonly reviewed_at: string | null;
         };
+        /**
+         * @description * `pending` - Pending
+         *     * `approved` - Approved
+         *     * `rejected` - Rejected
+         *     * `withdrawn` - Withdrawn
+         * @enum {string}
+         */
+        AccountClaimStatusEnum: "pending" | "approved" | "rejected" | "withdrawn";
         ActivityLog: {
             /** Format: uuid */
             readonly id: string;
@@ -4046,7 +4151,7 @@ export interface components {
         AdminAccountClaim: {
             /** Format: uuid */
             readonly id: string;
-            readonly status: components["schemas"]["Status99fEnum"];
+            readonly status: components["schemas"]["AccountClaimStatusEnum"];
             readonly status_label: string;
             /** @description Anything the person wants the reviewer to know. */
             readonly message: string;
@@ -4064,6 +4169,7 @@ export interface components {
             readonly claimant_handle: string;
             readonly guest_name: string;
             readonly guest_phone: string;
+            readonly numbers_match: boolean;
             readonly turfs: string[];
         };
         /**
@@ -4185,6 +4291,11 @@ export interface components {
              *     * `private` - Private
              */
             readonly visibility: components["schemas"]["BookingVisibilityEnum"];
+            /**
+             * Female players only
+             * @description DECISIONS D113: only players whose profile gender is female may join or be invited, and the match is hidden from everybody else. Settable only by a female booker.
+             */
+            readonly women_only: boolean;
             readonly status: components["schemas"]["BookingStatusEnum"];
             readonly status_label: string;
             /**
@@ -4238,6 +4349,11 @@ export interface components {
             mode: components["schemas"]["BookingModeEnum"];
             /** @default public */
             visibility: components["schemas"]["BookingVisibilityEnum"];
+            /**
+             * @description Female players only (DECISIONS D113). Refused unless the booker's profile gender is female; at the counter, a guest booking may set it.
+             * @default false
+             */
+            women_only: boolean;
             notes?: string;
         };
         BookingCreateRequest: {
@@ -4259,6 +4375,11 @@ export interface components {
             mode: components["schemas"]["BookingModeEnum"];
             /** @default public */
             visibility: components["schemas"]["BookingVisibilityEnum"];
+            /**
+             * @description Female players only (DECISIONS D113). Refused unless the booker's profile gender is female; at the counter, a guest booking may set it.
+             * @default false
+             */
+            women_only: boolean;
             notes?: string;
         };
         BookingEvent: {
@@ -4974,6 +5095,13 @@ export interface components {
          * @enum {string}
          */
         JoinRequestStatusEnum: "pending" | "approved" | "declined" | "withdrawn" | "expired";
+        /**
+         * @description * `overall` - overall
+         *     * `timeliness` - timeliness
+         *     * `attitude` - attitude
+         * @enum {string}
+         */
+        KeyEnum: "overall" | "timeliness" | "attitude";
         LeaderboardEntry: {
             /** Format: uuid */
             readonly id: string;
@@ -5074,6 +5202,7 @@ export interface components {
             readonly roster_count: number;
             readonly needed: number;
             readonly visibility: components["schemas"]["MatchVisibilityEnum"];
+            readonly women_only: boolean;
             readonly status: components["schemas"]["MatchStatusEnum"];
             readonly squad: components["schemas"]["SquadSummary"];
             /** Format: double */
@@ -5124,6 +5253,33 @@ export interface components {
          */
         MatchResultEnum: "A" | "B" | "draw";
         /**
+         * @description One match's review sheet, for the player reading it (DECISIONS D111).
+         *
+         *     The one shape behind the pop-up, the match's review page and the scorecard, so the
+         *     three cannot disagree about who is reviewable or what this reader has already said.
+         *     Nothing here says what anybody *else* gave: the reviews are anonymous to their
+         *     recipients (DOMAIN §7), and that includes being anonymous in the payload.
+         */
+        MatchReview: {
+            /** Format: uuid */
+            match_id: string;
+            sport: string;
+            turf_name: string;
+            /** Format: date-time */
+            played_at: string;
+            /** Format: date-time */
+            opens_at: string;
+            /** Format: date-time */
+            closes_at: string;
+            is_open: boolean;
+            /** @description False before the window opens, so a client can tell 'not yet' from 'too late'. */
+            has_opened: boolean;
+            players: components["schemas"]["ReviewablePlayer"][];
+        };
+        MatchReviewDismissed: {
+            dismissed: boolean;
+        };
+        /**
          * @description * `upcoming` - Upcoming
          *     * `in_progress` - In progress
          *     * `finished` - Finished
@@ -5152,6 +5308,7 @@ export interface components {
             readonly roster_count: number;
             readonly needed: number;
             readonly visibility: components["schemas"]["MatchVisibilityEnum"];
+            readonly women_only: boolean;
             readonly status: components["schemas"]["MatchStatusEnum"];
             readonly squad: components["schemas"]["SquadSummary"];
             /** Format: double */
@@ -5205,6 +5362,19 @@ export interface components {
             claimable: components["schemas"]["Claimable"] | null;
             claims: components["schemas"]["AccountClaim"][];
         };
+        /**
+         * @description What this reader already gave one player for one match.
+         *
+         *     Present so the sheet comes back filled: saving **replaces** a rating rather than
+         *     adding to it, so a blank form would offer to clear what they had already given.
+         */
+        MyReview: {
+            overall: number;
+            timeliness: number | null;
+            attitude: number | null;
+            liked: boolean;
+            tags: string[];
+        };
         NoteRequest: {
             note?: string;
         };
@@ -5251,6 +5421,7 @@ export interface components {
          *     * `scorecard_disputed` - Scorecard disputed
          *     * `scorecard_locked` - Scorecard final
          *     * `motm_awarded` - Man of the match
+         *     * `match_review_ready` - Review the players
          *     * `stock_low` - Stock running low
          *     * `rental_out` - Gear taken out
          *     * `rental_overdue` - Gear not returned
@@ -5273,7 +5444,7 @@ export interface components {
          *     * `account_claim_rejected` - Account claim declined
          * @enum {string}
          */
-        NotificationKindEnum: "booking_created" | "booking_pending_confirmation" | "booking_confirmed" | "booking_expired" | "booking_cancelled" | "booking_paid" | "booking_no_show" | "booking_completed" | "booking_reminder" | "squad_invite" | "squad_joined" | "match_added" | "match_removed" | "match_player_left" | "match_join_request" | "match_join_approved" | "match_join_declined" | "match_invite" | "match_invite_proposed" | "match_invite_accepted" | "match_invite_declined" | "scorecard_submitted" | "scorecard_disputed" | "scorecard_locked" | "motm_awarded" | "stock_low" | "rental_out" | "rental_overdue" | "order_placed" | "order_accepted" | "order_ready" | "order_assigned" | "order_delivered" | "order_cancelled" | "order_cutoff_soon" | "match_day" | "hydration" | "recovery" | "weekly_recap" | "identity_submitted" | "identity_approved" | "identity_rejected" | "account_claim_submitted" | "account_claim_approved" | "account_claim_rejected";
+        NotificationKindEnum: "booking_created" | "booking_pending_confirmation" | "booking_confirmed" | "booking_expired" | "booking_cancelled" | "booking_paid" | "booking_no_show" | "booking_completed" | "booking_reminder" | "squad_invite" | "squad_joined" | "match_added" | "match_removed" | "match_player_left" | "match_join_request" | "match_join_approved" | "match_join_declined" | "match_invite" | "match_invite_proposed" | "match_invite_accepted" | "match_invite_declined" | "scorecard_submitted" | "scorecard_disputed" | "scorecard_locked" | "motm_awarded" | "match_review_ready" | "stock_low" | "rental_out" | "rental_overdue" | "order_placed" | "order_accepted" | "order_ready" | "order_assigned" | "order_delivered" | "order_cancelled" | "order_cutoff_soon" | "match_day" | "hydration" | "recovery" | "weekly_recap" | "identity_submitted" | "identity_approved" | "identity_rejected" | "account_claim_submitted" | "account_claim_approved" | "account_claim_rejected";
         /** @description The nutrition panel, kept together so the UI can hide it in one go. */
         Nutrition: {
             serving_size: string;
@@ -6148,10 +6319,38 @@ export interface components {
          * @enum {string}
          */
         PayoutStatusEnum: "draft" | "sent";
+        /** @description One of the three peer-given stars, with how many reviews it is an average of. */
+        PeerMetric: {
+            key: components["schemas"]["KeyEnum"];
+            /**
+             * Format: double
+             * @description 0–5 in half steps.
+             */
+            stars: number;
+            /** @description How many reviews answered this one. */
+            count: number;
+        };
+        /**
+         * @description What other players said about this one (DECISIONS D111).
+         *
+         *     Nobody can set these about themselves; every number here came from somebody who was
+         *     on the same roster. `matches_reviewed` is shown beside them on purpose — an average
+         *     with no count behind it says nothing.
+         */
+        PeerMetrics: {
+            reviews: number;
+            matches_reviewed: number;
+            likes: number;
+            metrics: components["schemas"]["PeerMetric"][];
+        };
         PeerRatingEntryRequest: {
             /** Format: uuid */
             player_id: string;
             overall: number;
+            timeliness?: number | null;
+            attitude?: number | null;
+            /** @default false */
+            liked: boolean;
             skill_taps?: string[];
             tags?: string[];
         };
@@ -6207,6 +6406,8 @@ export interface components {
             key: string;
             label: string;
             value: number;
+            /** Format: double */
+            readonly stars: number;
             source: string;
         };
         /**
@@ -6355,6 +6556,8 @@ export interface components {
             key: string;
             label: string;
             value: number;
+            /** Format: double */
+            readonly stars: number;
             source: string;
             counts_toward_overall: boolean;
         };
@@ -6877,6 +7080,12 @@ export interface components {
         ReviewDecisionRequest: {
             reason?: string;
         };
+        ReviewablePlayer: {
+            /** Format: uuid */
+            profile_id: string;
+            name: string;
+            review: components["schemas"]["MyReview"] | null;
+        };
         Rider: {
             /** Format: uuid */
             readonly id: string;
@@ -6950,12 +7159,6 @@ export interface components {
             readonly motm_voting_open: boolean;
             /** Format: uuid */
             readonly my_motm_vote: string | null;
-            readonly my_peer_ratings: {
-                [key: string]: number;
-            };
-            readonly my_peer_tags: {
-                [key: string]: string[];
-            };
         };
         ScorecardEvent: {
             /** Format: uuid */
@@ -7351,14 +7554,6 @@ export interface components {
             };
             entries: components["schemas"]["LedgerEntry"][];
         };
-        /**
-         * @description * `pending` - Pending
-         *     * `approved` - Approved
-         *     * `rejected` - Rejected
-         *     * `withdrawn` - Withdrawn
-         * @enum {string}
-         */
-        Status99fEnum: "pending" | "approved" | "rejected" | "withdrawn";
         StockItem: {
             /** Format: uuid */
             readonly id: string;
@@ -7784,6 +7979,11 @@ export interface components {
             mode: components["schemas"]["BookingModeEnum"];
             /** @default public */
             visibility: components["schemas"]["BookingVisibilityEnum"];
+            /**
+             * @description Female players only (DECISIONS D113). Refused unless the booker's profile gender is female; at the counter, a guest booking may set it.
+             * @default false
+             */
+            women_only: boolean;
             notes?: string;
             /** @description An existing player's @handle or profile id. */
             player?: string;
@@ -7824,6 +8024,11 @@ export interface components {
             mode: components["schemas"]["BookingModeEnum"];
             /** @default public */
             visibility: components["schemas"]["BookingVisibilityEnum"];
+            /**
+             * @description Female players only (DECISIONS D113). Refused unless the booker's profile gender is female; at the counter, a guest booking may set it.
+             * @default false
+             */
+            women_only: boolean;
             notes?: string;
             /** @description An existing player's @handle or profile id. */
             player?: string;
@@ -10723,6 +10928,8 @@ export interface operations {
                 time_from?: string;
                 /** @description HH:MM, Dhaka time. */
                 time_to?: string;
+                /** @description Female-only matches only when true, everything but them when false. Ignored for a reader who is not eligible for one — those are never on their board at all (DECISIONS D113). */
+                women_only?: boolean;
             };
             header?: never;
             path?: never;
@@ -11406,6 +11613,67 @@ export interface operations {
             };
         };
     };
+    my_match_reviews: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MatchReview"][];
+                };
+            };
+        };
+    };
+    match_review: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                match_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MatchReview"];
+                };
+            };
+        };
+    };
+    match_review_dismiss: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                match_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MatchReviewDismissed"];
+                };
+            };
+        };
+    };
     public_scorecard: {
         parameters: {
             query?: never;
@@ -11730,6 +11998,27 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EarnedTag"][];
+                };
+            };
+        };
+    };
+    player_peer_metrics: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                player_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PeerMetrics"];
                 };
             };
         };

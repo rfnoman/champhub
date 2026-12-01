@@ -7,3 +7,7 @@
      stars everywhere shipped as done.md batch 4. Follow-ups are at the end of that
      entry rather than queued here — pull one up into this file when it is ready to be
      picked up. -->
+<!-- 2026-12-01: the peer metrics being open to every signed-in player and female-only
+     bookings shipped as done.md batch 5 (D113, D114). Follow-ups are at the end of that
+     entry rather than queued here — pull one up into this file when it is ready to be
+     picked up. -->

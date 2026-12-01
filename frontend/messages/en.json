@@ -253,7 +253,14 @@
     "save": "Save changes",
     "saving": "Saving…",
     "saved": "Saved.",
-    "saveFailed": "Could not save. Please try again."
+    "saveFailed": "Could not save. Please try again.",
+    "gender": "Gender",
+    "genderUnset": "Prefer not to say yet",
+    "gender_female": "Female",
+    "gender_male": "Male",
+    "gender_other": "Other",
+    "gender_undisclosed": "Prefer not to say",
+    "genderHint": "Only used to offer female-only bookings. Set it to Female to book or join one."
   },
   "username": {
     "heading": "Username",
@@ -423,7 +430,9 @@
     "gettingThere": "Getting there",
     "directions": "Directions",
     "directionsHint": "Directions open in Google Maps with the route already set.",
-    "viewOnGoogleMaps": "View on Google Maps"
+    "viewOnGoogleMaps": "View on Google Maps",
+    "womenOnly": "Female players only",
+    "womenOnlyHint": "Only players whose profile says female can join or be invited, and the match stays off everybody else's board."
   },
   "adminTurfs": {
     "heading": "Turfs",
@@ -554,7 +563,8 @@
     "myMatches": "Your matches",
     "invitations": "Invitations",
     "invitedBy": "Invited by {name}",
-    "findPlayers": "Find players"
+    "findPlayers": "Find players",
+    "womenOnly": "Female only"
   },
   "matchPage": {
     "needed": "{count, plural, one {Need # player} other {Need # players}}",
@@ -603,7 +613,8 @@
     },
     "scorecard": "Scorecard",
     "inviteByHandle": "Username",
-    "handlePlaceholder": "rafiq_hasan"
+    "handlePlaceholder": "rafiq_hasan",
+    "womenOnly": "Female only"
   },
   "squads": {
     "heading": "My squads",

@@ -259,6 +259,11 @@ function WalkInForm({
   // Which kind of person is standing there. "member" is first because it is the better
   // outcome for everybody — the booking lands in their app and counts on their profile.
   const [mode, setMode] = useState<"member" | "guest">("member");
+  // A turf running a ladies' hour takes walk-ins for it too (DECISIONS D113). For a
+  // member booking the backend checks that player's own gender and says so if it does
+  // not match; for a guest it is taken on the staff member's word, because a guest has
+  // no profile to read a gender off.
+  const [womenOnly, setWomenOnly] = useState(false);
   // Seeded from a scanned QR: the search runs on mount and the manager picks the one
   // row that comes back, which is one tap instead of a conversation.
   const [query, setQuery] = useState(prefillPlayer);
@@ -446,6 +451,17 @@ function WalkInForm({
               <p className="text-muted-foreground w-full text-xs">{t("guestHint")}</p>
             </div>
           )}
+
+          <Button
+            type="button"
+            size="xs"
+            className="self-start"
+            aria-pressed={womenOnly}
+            variant={womenOnly ? "default" : "outline"}
+            onClick={() => setWomenOnly((on) => !on)}
+          >
+            {t("womenOnly")}
+          </Button>
         </div>
 
         <Button
@@ -465,6 +481,7 @@ function WalkInForm({
                   ...(mode === "member"
                     ? { player: picked?.id }
                     : { booked_for_name: name, booked_for_phone: phone }),
+                  women_only: womenOnly,
                 } as never,
               }),
             );
@@ -473,6 +490,7 @@ function WalkInForm({
               setPhone("");
               setPicked(null);
               setQuery("");
+              setWomenOnly(false);
             }
           }}
         >

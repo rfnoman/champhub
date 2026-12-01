@@ -214,6 +214,9 @@ class MatchSummarySerializer(serializers.ModelSerializer):
     )
     roster_count = serializers.IntegerField(read_only=True)
     needed = serializers.IntegerField(read_only=True)
+    # Read off the booking, where the booker set it (DECISIONS D113). Every card that
+    # reaches a client is one this reader may join, so this is a badge and not a gate.
+    women_only = serializers.BooleanField(read_only=True)
     squad = SquadSummarySerializer(read_only=True)
     average_rating = serializers.SerializerMethodField()
     distance_km = serializers.SerializerMethodField()
@@ -235,6 +238,7 @@ class MatchSummarySerializer(serializers.ModelSerializer):
             "roster_count",
             "needed",
             "visibility",
+            "women_only",
             "status",
             "squad",
             "average_rating",

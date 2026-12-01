@@ -17,10 +17,14 @@ export default async function TurfDetailPage({ params }: { params: Promise<{ slu
   const { slug } = await params;
 
   const api = await getServerApiClient();
-  const [turf, config, squads] = await Promise.all([
+  const [turf, config, squads, me] = await Promise.all([
     api.GET("/api/v1/turfs/{slug}", { params: { path: { slug } } }),
     fetchClientConfig(),
     api.GET("/api/v1/squads"),
+    // Only for the female-only option, which is offered to the players who may use it
+    // and to nobody else (DECISIONS D113). The server refuses it either way; hiding it
+    // is so the form does not advertise a setting most readers cannot have.
+    api.GET("/api/v1/me/profile"),
   ]);
 
   if (!turf.data) notFound();
@@ -63,6 +67,7 @@ export default async function TurfDetailPage({ params }: { params: Promise<{ slu
             horizonDays={config.booking_horizon_days}
             cancellationFreeHours={data.cancellation_free_hours}
             squads={squads.data?.results ?? []}
+            canBookWomenOnly={me.data?.gender === "female"}
           />
         </CardContent>
       </Card>

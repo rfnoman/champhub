@@ -2643,3 +2643,79 @@ own models — and the redirect would break `/admin/logentry/` the day somebody 
 - A Cloudflare WAF rule limiting that hostname to the admins' addresses. It belongs at
   the edge, not in Caddy, and it is only possible now that the admin is a hostname of
   its own.
+
+## tasks.md — female-only bookings, and the peer metrics pinned open (2026-12-01)
+
+Not a phase: two asks from `tasks.md`, built as `done.md` batch 5. Decisions **D113**
+and **D114**.
+
+**Female-only bookings (D113).** `Booking.women_only` is a boolean a female player sets
+when she books; the match delegates to it the way it already delegates `starts_at` and
+`ground`, so there is no mirrored column to drift. What makes it mean anything is where
+the checks are: a single predicate, `matches.services.may_play_in`, asked by the board,
+by a direct link, by a join request, by an invitation, and last of all by `add_player` —
+the one door every path onto a roster goes through, which is why it checks for itself
+even though every caller already has.
+
+Four choices are worth knowing.
+
+- **Blank is not female.** `gender` is optional and every profile in the demo database
+  had it empty, so admitting "not male" would let a female-only match fill with players
+  nobody has confirmed are women. The cost is a woman who skipped the question being
+  locked out until she answers it, so the refusal names the setting to go and change —
+  and the field is now **on the settings page**, which it was not in either frontend
+  before this work.
+- **It is hidden, not merely closed.** A board card carries the turf, the hour, how many
+  are coming and the roster average; advertising a women's game to every man browsing is
+  the risk, not the join button. So `board_matches` filters them out in SQL for an
+  ineligible reader (in SQL, or the result count would be wrong by however many were
+  dropped), and `visible_matches` drops them too — a pasted link is a **404, not a 403**,
+  the same answer a private match already gives an outsider. The organiser keeps her own
+  through the `mine` half of that query.
+- **A squad booking leaves the ineligible members off** rather than refusing. A squad
+  member is not asking to join, so there is nothing there to refuse.
+- **Staff may set it for a counter walk-in.** The booking is the cashier's row (D108) and
+  a guest has no profile to read a gender off, so a turf running a ladies' hour can still
+  take one — and since no account is on that roster, nobody unchecked gets on it. The
+  owner app's walk-in form carries the toggle.
+
+**The peer metrics are open, and pinned (D114).** Timeliness, attitude, the like count
+and the stickers are readable by any signed-in player, on their own profile and on
+anybody else's. That is what D107 and D111 already built; nothing was asserting it, and
+both halves are the kind of thing a later permission tidy-up would "fix" — especially the
+owner's own, because every *writing* path is deliberately closed to the subject and the
+obvious way to enforce that is a check on whose profile it is rather than on the verb.
+The endpoints stay `IsAuthenticated`: open to players, not to the internet.
+
+**Verified**
+
+- 2179 backend tests pass, 30 new: 25 on the female-only rules (making the booking as a
+  female player, as a male one, as one who never answered the question, the counter
+  walk-in, the request, the invitation, the squad roster, `add_player` as the last door,
+  the board in both directions, the shared link, the organiser's own) and 5 on the
+  metrics being readable by a stranger, by their owner, not by a signed-out visitor, and
+  never naming a reviewer.
+- 91 Vitest units (3 new, asserting both pages mount the sections through the one shared
+  profile view), both frontends lint, typecheck and format clean.
+- Driven in Chrome end to end: own profile and a stranger's both showing timeliness 5.0,
+  attitude 5.0 and the Engine sticker; gender set to Female in settings and read back;
+  the female-only switch appearing in the review panel and the booking landing with
+  `women_only=True`; the match page badged **Female only**; inviting a player whose
+  profile does not say female refused in the UI with "This match is for female players
+  only."; another woman's female-only match on the board with the badge and narrowed to
+  by the filter; then the same account switched to Male — the filter gone, her match off
+  the board, its link a 404, and the organiser's own still reachable.
+
+**Follow-ups, honestly.**
+
+- **The Bangla is mine** and joins the queue waiting on a native speaker.
+- **Nobody is asked their gender at onboarding**, only in settings. A woman books, is
+  refused, reads the message and goes to settings — which works, and is one screen more
+  than it should be.
+- **A female-only match cannot be opened up again.** The flag is set once at booking and
+  there is no edit; cancelling and rebooking is the only route.
+- **The organiser's own eligibility is never re-checked.** She books while female and the
+  match stays hers whatever her profile says afterwards, which is right for her but means
+  "every player on this roster is a woman" is only true of everybody who joined *after*.
+- **Turf staff cannot see a female-only match** in the match views, only the booking. No
+  owner screen needs it today; the day one does, `can_view_match` is where it goes.

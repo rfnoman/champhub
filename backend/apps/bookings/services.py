@@ -216,6 +216,7 @@ def create_booking(
     sport_format,
     mode: str = BookingMode.INDIVIDUAL,
     visibility: str = BookingVisibility.PUBLIC,
+    women_only: bool = False,
     notes: str = "",
     booked_for_name: str = "",
     booked_for_phone: str = "",
@@ -275,6 +276,24 @@ def create_booking(
     elif squad is not None:
         raise ValidationError({"squad": "Only a group booking has a squad."})
 
+    # A female-only booking is a promise about the roster, so it is checked against the
+    # person who will be *on* it — which is the booker, except at the counter, where
+    # staff book for somebody standing in front of them and are not playing themselves
+    # (D108). A guest has no profile to read a gender off, so that one is taken on the
+    # staff member's word; nobody with an account joins without being checked below.
+    if women_only and not booked_for_name.strip():
+        from apps.players.selectors import is_female_player
+
+        if not is_female_player(user):
+            raise ValidationError(
+                {
+                    "women_only": (
+                        "Only a player whose profile says female can make a female-only "
+                        "booking. Set your gender in your profile first."
+                    )
+                }
+            )
+
     auto = should_auto_confirm(user=user, turf=turf)
     status = BookingStatus.CONFIRMED if auto else BookingStatus.RESERVED
 
@@ -295,6 +314,7 @@ def create_booking(
                 match_unit_count=terms.match_unit_count,
                 mode=mode,
                 visibility=visibility,
+                women_only=women_only,
                 notes=notes.strip(),
                 squad=squad,
                 status=status,

@@ -4291,6 +4291,11 @@ export interface components {
              *     * `private` - Private
              */
             readonly visibility: components["schemas"]["BookingVisibilityEnum"];
+            /**
+             * Female players only
+             * @description DECISIONS D113: only players whose profile gender is female may join or be invited, and the match is hidden from everybody else. Settable only by a female booker.
+             */
+            readonly women_only: boolean;
             readonly status: components["schemas"]["BookingStatusEnum"];
             readonly status_label: string;
             /**
@@ -4344,6 +4349,11 @@ export interface components {
             mode: components["schemas"]["BookingModeEnum"];
             /** @default public */
             visibility: components["schemas"]["BookingVisibilityEnum"];
+            /**
+             * @description Female players only (DECISIONS D113). Refused unless the booker's profile gender is female; at the counter, a guest booking may set it.
+             * @default false
+             */
+            women_only: boolean;
             notes?: string;
         };
         BookingCreateRequest: {
@@ -4365,6 +4375,11 @@ export interface components {
             mode: components["schemas"]["BookingModeEnum"];
             /** @default public */
             visibility: components["schemas"]["BookingVisibilityEnum"];
+            /**
+             * @description Female players only (DECISIONS D113). Refused unless the booker's profile gender is female; at the counter, a guest booking may set it.
+             * @default false
+             */
+            women_only: boolean;
             notes?: string;
         };
         BookingEvent: {
@@ -5187,6 +5202,7 @@ export interface components {
             readonly roster_count: number;
             readonly needed: number;
             readonly visibility: components["schemas"]["MatchVisibilityEnum"];
+            readonly women_only: boolean;
             readonly status: components["schemas"]["MatchStatusEnum"];
             readonly squad: components["schemas"]["SquadSummary"];
             /** Format: double */
@@ -5292,6 +5308,7 @@ export interface components {
             readonly roster_count: number;
             readonly needed: number;
             readonly visibility: components["schemas"]["MatchVisibilityEnum"];
+            readonly women_only: boolean;
             readonly status: components["schemas"]["MatchStatusEnum"];
             readonly squad: components["schemas"]["SquadSummary"];
             /** Format: double */
@@ -7962,6 +7979,11 @@ export interface components {
             mode: components["schemas"]["BookingModeEnum"];
             /** @default public */
             visibility: components["schemas"]["BookingVisibilityEnum"];
+            /**
+             * @description Female players only (DECISIONS D113). Refused unless the booker's profile gender is female; at the counter, a guest booking may set it.
+             * @default false
+             */
+            women_only: boolean;
             notes?: string;
             /** @description An existing player's @handle or profile id. */
             player?: string;
@@ -8002,6 +8024,11 @@ export interface components {
             mode: components["schemas"]["BookingModeEnum"];
             /** @default public */
             visibility: components["schemas"]["BookingVisibilityEnum"];
+            /**
+             * @description Female players only (DECISIONS D113). Refused unless the booker's profile gender is female; at the counter, a guest booking may set it.
+             * @default false
+             */
+            women_only: boolean;
             notes?: string;
             /** @description An existing player's @handle or profile id. */
             player?: string;
@@ -10901,6 +10928,8 @@ export interface operations {
                 time_from?: string;
                 /** @description HH:MM, Dhaka time. */
                 time_to?: string;
+                /** @description Female-only matches only when true, everything but them when false. Ignored for a reader who is not eligible for one — those are never on their board at all (DECISIONS D113). */
+                women_only?: boolean;
             };
             header?: never;
             path?: never;

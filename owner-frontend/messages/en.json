@@ -503,7 +503,8 @@
     "changePlayer": "Change",
     "searching": "Searching…",
     "noPlayers": "Nobody matches that. Book them as a guest instead.",
-    "guestHint": "The number lets them look the booking up, and claim it if they join later."
+    "guestHint": "The number lets them look the booking up, and claim it if they join later.",
+    "womenOnly": "Female players only"
   },
   "username": {
     "heading": "Username",

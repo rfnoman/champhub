@@ -241,6 +241,16 @@ class Match(BaseModel):
         return self.booking.ground.turf
 
     @property
+    def women_only(self) -> bool:
+        """Female players only (DECISIONS D113).
+
+        Delegated rather than copied, for the reason above: the booking is where the
+        booker made the choice, and a mirrored column would be one more thing that can
+        disagree with it.
+        """
+        return self.booking.women_only
+
+    @property
     def organiser(self):
         """Who decides who gets in: the squad leader, or the booker (DOMAIN §6)."""
         return self.squad.leader if self.squad_id else self.booking.booked_by

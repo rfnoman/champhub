@@ -102,7 +102,10 @@ how one person names another anywhere in the product.
 - Profile also shows the **peer-given metrics**, which the player cannot set: average
   overall, timeliness and attitude as stars, the number of people who would play with them
   again, and the number of reviews and matches those averages come from (§7, DECISIONS
-  D111). Beside them, the stickers other players gave (§8).
+  D111). Beside them, the stickers other players gave (§8). Both are open to any
+  signed-in player, on their own profile and on anybody else's (§7).
+- `gender` is optional and editable from settings. It is only ever used to decide
+  female-only bookings (§5, DECISIONS D113), and only the exact value `female` qualifies.
 - `discoverable` flag (default true) controls appearance in player search.
 - `available_to_play` windows: player can post "free on <date/time range> in <area>".
 
@@ -140,6 +143,11 @@ how one person names another anywhere in the product.
 - **Double booking is impossible at DB level**: exclusion constraint on
   `(ground, time_range)` for statuses in {reserved, confirmed, paid}.
 - Modes: `individual` or `group` (linked to a Squad). See §6 for visibility.
+- **Female-only bookings** (`Booking.women_only`, DECISIONS D113): a player whose profile
+  gender is `female` may mark a booking female-only. Only a profile that says `female`
+  can then join or be invited (blank, `other` and `undisclosed` cannot), and the match is
+  off everybody else's match board and behind a 404 on a direct link. Staff may set it on
+  a counter walk-in for a guest, who has no profile to check.
 - **Status machine**:
   `reserved → confirmed → paid → completed`
   `reserved → expired` (not confirmed in time; slot released)
@@ -175,6 +183,11 @@ how one person names another anywhere in the product.
 - Requests and invites expire at match start.
 - **Match board**: list of public matches with filters (sport, area/near me, date, time,
   rating range, needed > 0) showing turf, ground, time, format, needed count, average rating.
+  A female-only match (§5) is on the board only for a player who could join it, and
+  `women_only=true|false` narrows a board to or away from them.
+- **Eligibility** is one predicate, `matches.services.may_play_in`, asked by the board, by
+  a direct link, by a join request, by an invitation and — last — by `add_player`, which
+  every path onto a roster goes through.
 
 ## 7. Scoreboard
 - Before kickoff the roster is split into Team A / Team B (manual or auto-balanced by rating);
@@ -211,6 +224,10 @@ how one person names another anywhere in the product.
     cannot rate the same player twice.
   - Only `overall` feeds the rating engine (§8). Timeliness, attitude and likes are shown
     on the profile and nowhere else.
+  - **The figures are open; who gave them is not.** The averages, the like count and the
+    stickers are readable by **any signed-in player**, on their own profile and on
+    anybody else's — a stranger deciding whether to let somebody fill their match is
+    exactly the reader they are collected for. No payload ever names a reviewer.
 - Live scoring (optional, see DECISIONS D6): scorer updates score during the match; followers see it.
 
 ## 8. Ratings and track record
